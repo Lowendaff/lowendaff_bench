@@ -21,6 +21,7 @@ use bench::report_path;
 use bench::tui;
 use bench_api::CancellationToken;
 use bench_host::profile::HostProfile;
+use plugin_network::trace;
 use tokio::runtime;
 use tokio::signal;
 
@@ -85,19 +86,23 @@ fn main() -> ExitCode {
         print_stderr(&locale::words().not_root());
         return ExitCode::from(app::EXIT_USAGE);
     }
+    let trace_token = std::env::var(trace::API_V4_TOKEN_ENV)
+        .ok()
+        .and_then(|raw| trace::normalize_api_v4_token(&raw));
     if default_tui {
-        return tui::run(&registry);
+        return tui::run_with_trace_token(&registry, trace_token.as_deref());
     }
     progress::init(cli.verbose);
-    let (planned, proxy) = match app::prepare_with_proxy(&cli, &registry) {
-        Ok(ready) => ready,
-        Err(errors) => {
-            for error in errors {
-                print_stderr(&error);
+    let (planned, proxy) =
+        match app::prepare_with_proxy_and_trace_token(&cli, &registry, trace_token.as_deref()) {
+            Ok(ready) => ready,
+            Err(errors) => {
+                for error in errors {
+                    print_stderr(&error);
+                }
+                return ExitCode::from(app::EXIT_USAGE);
             }
-            return ExitCode::from(app::EXIT_USAGE);
-        }
-    };
+        };
     let file_write_err: Option<(PathBuf, Arc<Mutex<Option<io::Error>>>)>;
     let output: OutputSink = match &cli.output {
         Some(path) => match app::create_output(path) {

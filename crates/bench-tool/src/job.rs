@@ -53,13 +53,47 @@ const PIPE_DRAIN_GRACE: Duration = Duration::from_millis(200);
 
 /// Inherited proxy environment variables cleared before running external benchmark tools so host
 /// shell proxies never interfere with speed, route, or Geekbench measurements.
-const PROXY_ENV_VARS: [&str; 6] = [
+const PROXY_ENV_VARS: [&str; 8] = [
     "HTTP_PROXY",
     "http_proxy",
     "HTTPS_PROXY",
     "https_proxy",
     "ALL_PROXY",
     "all_proxy",
+    "NO_PROXY",
+    "no_proxy",
+];
+
+/// Inherited NextTrace and GeoIP provider environment variables cleared before running external
+/// tools so ambient shell settings or tokens never leak into unrelated tools or alter route
+/// tracing; `network.trace` re-injects `NEXTTRACE_API_V4_TOKEN` explicitly via [`Job::envs`].
+const NEXTTRACE_ENV_VARS: [&str; 26] = [
+    "NEXTTRACE_API_V4_TOKEN",
+    "NEXTTRACE_TOKEN",
+    "NEXTTRACE_PROXY",
+    "NEXTTRACE_DATAPROVIDER",
+    "NEXTTRACE_HOSTPORT",
+    "NEXTTRACE_POWPROVIDER",
+    "NEXTTRACE_DISABLEMPLS",
+    "NEXTTRACE_ENABLEHIDDENDSTIP",
+    "NEXTTRACE_RANDOMPORT",
+    "NEXTTRACE_MAXATTEMPTS",
+    "NEXTTRACE_ICMPMODE",
+    "NEXTTRACE_UNINTERRUPTED",
+    "NEXTTRACE_DEVMODE",
+    "NEXTTRACE_DEBUG",
+    "NEXTTRACE_DEPLOY_ADDR",
+    "NEXTTRACE_DEPLOY_TOKEN",
+    "NEXTTRACE_ALLOW_CROSS_ORIGIN",
+    "NEXTTRACE_IPINFOLOCALPATH",
+    "NEXTTRACE_CHUNZHENURL",
+    "NEXTTRACE_IPINFO_TOKEN",
+    "NEXTTRACE_IPINSIGHT_TOKEN",
+    "NEXTTRACE_IPAPI_BASE",
+    "IPDBONE_BASE_URL",
+    "IPDBONE_API_ID",
+    "IPDBONE_API_KEY",
+    "GLOBALPING_TOKEN",
 ];
 
 /// One run of a tool.
@@ -160,6 +194,9 @@ impl Job {
             }
         };
         for var in PROXY_ENV_VARS {
+            command.env_remove(var);
+        }
+        for var in NEXTTRACE_ENV_VARS {
             command.env_remove(var);
         }
         command

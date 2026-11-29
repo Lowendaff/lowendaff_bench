@@ -2210,3 +2210,72 @@ fn tcping_cli_flags_build_plugin_plan_and_validate_count_bounds() {
     assert!(Cli::try_parse_from(["lowendaff-bench", "--tcping-count", "4"]).is_err());
     assert!(Cli::try_parse_from(["lowendaff-bench", "--tcping-count", "51"]).is_err());
 }
+
+#[test]
+fn trace_api_v4_token_wires_into_cli_and_tui_plans_without_touching_unselected_items() {
+    use bench::tui::TuiConfig;
+
+    let all = registry::all();
+    let only_cpu = cli(&["--only", "cpu.bench"]);
+    let (cpu_plan, _) =
+        app::prepare_with_proxy_and_trace_token(&only_cpu, &all, Some("  nt_v4_secret  "))
+            .expect("unselected network.trace ignores token cleanly");
+    assert_eq!(cpu_plan.len(), 1);
+    assert_eq!(cpu_plan[0].id(), "cpu.bench");
+
+    // Mini custom registry without `network.trace` must not receive an unknown config key.
+    let mini = plugins();
+    let only_good = cli(&["--only", "test.good"]);
+    let (mini_plan, _) =
+        app::prepare_with_proxy_and_trace_token(&only_good, &mini, Some("nt_v4_secret"))
+            .expect("mini registry without network.trace succeeds");
+    assert_eq!(mini_plan.len(), 1);
+
+    let with_trace = cli(&[
+        "--only",
+        "network.trace",
+        "--trace-groups",
+        "china",
+        "--internal-overrides",
+        r#"{"network.trace":{"geo":false}}"#,
+    ]);
+    let (trace_plan, _) =
+        app::prepare_with_proxy_and_trace_token(&with_trace, &all, Some("  nt_v4_secret  "))
+            .expect("selected network.trace merges partial overrides with token");
+    assert_eq!(trace_plan.len(), 1);
+    assert_eq!(trace_plan[0].id(), "network.trace");
+
+    let explicit_null = cli(&[
+        "--only",
+        "network.trace",
+        "--internal-overrides",
+        r#"{"network.trace":{"api_v4_token":null}}"#,
+    ]);
+    let mut settings = app::parse_overrides(explicit_null.internal_overrides.as_deref()).unwrap();
+    app::trace_api_v4_token(&mut settings, Some("nt_v4_secret"));
+    assert_eq!(
+        settings["network.trace"]["api_v4_token"],
+        serde_json::Value::Null,
+        "explicit override wins over ambient token"
+    );
+
+    let mut tui_cfg = TuiConfig::new(&all);
+    let enabled_plan = tui_cfg
+        .build_plan_with_trace_token(&all, Some("nt_v4_secret"))
+        .expect("TUI plan builds with trace token");
+    assert!(enabled_plan.iter().any(|item| item.id() == "network.trace"));
+
+    for item in &mut tui_cfg.items {
+        if item.id == "network.trace" {
+            item.set_enabled(false);
+        }
+    }
+    let disabled_plan = tui_cfg
+        .build_plan_with_trace_token(&all, Some("nt_v4_secret"))
+        .expect("TUI plan builds when network.trace is disabled");
+    assert!(
+        disabled_plan
+            .iter()
+            .all(|item| item.id() != "network.trace")
+    );
+}

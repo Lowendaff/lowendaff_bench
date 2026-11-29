@@ -36,7 +36,7 @@
 
 - **固定版本工具与双重完整性校验**：运行中按需拉取的外部测试程序（`sysbench`、`7zz`、`UnixBench`、`HPL`、`PassMark`、`fio`、`iperf3`、`NextTrace`、`Geekbench 7`、`smartctl`、`STREAM`、`multichase`、`y-cruncher`、`mprime`）均锁定精确版本，执行前强制校验文件字节长度与 `SHA-256` 摘要，绝不调用宿主机上预装的同名旧程序。
 - **最小权限隔离与中断自清理**：无需特权的计算型子工具在独立进程组与临时目录内降权运行；收到 `Ctrl-C`、`SIGTERM` 或 `SIGHUP` 时自动终止子进程组、卸载并删除临时 Swap 文件、恢复终端原始模式并清理运行目录。
-- **纯下载代理严格隔离**：`--socks5-proxy` 与 `--github-proxy` 仅作用于工具与静态节点列表下载；程序主动忽略并剥离 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 等代理环境变量，确保公网 IP 识别、测速、路由、BGP 与流媒体探测始终反映本机真实直连网络。
+- **纯下载代理与子进程环境严格隔离**：`--socks5-proxy` 与 `--github-proxy` 仅作用于工具与静态节点列表下载；程序主动忽略并向所有子工具剥离 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY` 以及全部 `NEXTTRACE_*` / GeoIP 数据源环境变量，确保公网 IP 识别、测速、路由、BGP 与流媒体探测始终反映本机真实直连网络（仅当显式传入 `NEXTTRACE_API_V4_TOKEN` 环境变量时，才会将其单独注入 `network.trace` 子进程以启用 NextTrace API v4，且绝不记录到日志或报告）。
 - **默认隐私脱敏保护**：除非显式指定 `--show-ip`，所有输出格式（纯文本、Markdown、JSON）以及上传的 BGP SVG 拓扑图均默认隐去本机公网 IPv4/IPv6 地址、反向解析主机名、网卡 MAC 与硬件序列号，便于直接发帖分享。
 
 如发现安全隐患或隐私泄露问题，请通过 [@Lowendaff](https://github.com/Lowendaff) 或 [GitHub Issues](https://github.com/Lowendaff/lowendaff_bench/issues) 反馈（请勿在公开工单中贴出真实凭据或未脱敏私密地址）。
@@ -140,6 +140,7 @@ sudo ./lowendaff-bench --only network.taier --taier beijing:cu,guangdong/shenzhe
 sudo ./lowendaff-bench --only network.cloudflare,network.inetspeed --inetspeed-threads 8
 sudo ./lowendaff-bench --only network.tcping --tcping-groups china,china-premium --tcping-all
 sudo ./lowendaff-bench --only network.trace --trace-groups china
+sudo NEXTTRACE_API_V4_TOKEN=<token> ./lowendaff-bench --only network.trace --trace-groups china
 sudo ./lowendaff-bench --only ip.media --media-groups global,asia
 
 # 10. 在默认封禁 25 邮件端口的云服务器上，跳过邮局连通性检查跑 IP 质量体检

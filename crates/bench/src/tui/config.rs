@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::net::IpAddr;
 
 use bench_api::Net;
+use bench_api::Plugin;
 use bench_api::Requirements;
 use plugin_cpu::bench::DEFAULT_SUITES;
 use plugin_cpu::bench::SUITE_CODES;
@@ -751,6 +752,16 @@ impl TuiConfig {
 
     /// Validates the selection and builds the runnable `Planned` list.
     pub fn build_plan(&self, registry: &[Entry]) -> Result<Vec<Planned<Measured>>, Vec<String>> {
+        self.build_plan_with_trace_token(registry, None)
+    }
+
+    /// Like [`Self::build_plan`], forwarding an ambient `NEXTTRACE_API_V4_TOKEN` into
+    /// `network.trace` when enabled.
+    pub fn build_plan_with_trace_token(
+        &self,
+        registry: &[Entry],
+        trace_token: Option<&str>,
+    ) -> Result<Vec<Planned<Measured>>, Vec<String>> {
         let ids = self.selected_ids();
         if ids.is_empty() {
             return Err(vec![locale::words().tui_no_items_selected()]);
@@ -766,7 +777,10 @@ impl TuiConfig {
                 return Err(vec![locale::words().tui_no_cpu_suites_selected()]);
             }
         }
-        let settings = self.plugin_settings();
+        let mut settings = self.plugin_settings();
+        if ids.contains(&trace::Trace::DESCRIPTOR.id) {
+            app::trace_api_v4_token(&mut settings, trace_token);
+        }
         orchestrator::plan(registry, &ids, &settings)
     }
 

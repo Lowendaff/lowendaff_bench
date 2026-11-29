@@ -24,8 +24,10 @@ use bench_tool::job;
 use bench_tool::job::Job;
 use bench_tool::job::RunError;
 use bench_tool::job::User;
+use plugin_network::trace;
 use plugin_network::trace::Failure;
 use plugin_network::trace::Output;
+use plugin_network::trace::Trace;
 use plugin_network::trace::exchanges::Exchanges;
 use plugin_network::trace::lookup::LookupError;
 use plugin_network::trace::measure;
@@ -90,6 +92,7 @@ fn about(geo: bool) -> About {
             tcp: true,
             large_packets: 1024,
         },
+        api_v4_token: None,
         unknown: vec!["xyz".to_owned()],
         exchanges: ExchangeList::Read(1),
     }
@@ -527,4 +530,107 @@ async fn china_target_with_tcp_port_runs_tcp_large_packet_trace_after_icmp_unles
     .await;
     assert_eq!(disabled.jobs.len(), 1);
     assert!(disabled.result.expect("traced").ipv4[0].tcp.is_none());
+}
+
+#[tokio::test]
+async fn api_v4_token_is_injected_only_when_geo_is_enabled_and_never_leaks_to_debug_or_output() {
+    assert_eq!(
+        trace::normalize_api_v4_token("  nt_v4_secret_token \n"),
+        Some("nt_v4_secret_token".to_owned())
+    );
+    assert_eq!(trace::normalize_api_v4_token("   \t\n "), None);
+    assert_eq!(trace::normalize_api_v4_token("bad\0token"), None);
+    assert_eq!(trace::normalize_api_v4_token("bad\rtoken"), None);
+
+    let cfg: Trace = serde_json::from_value(serde_json::json!({
+        "api_v4_token": "  nt_v4_secret_token  "
+    }))
+    .expect("valid Trace config");
+    assert_eq!(cfg.api_v4_token.as_deref(), Some("nt_v4_secret_token"));
+    let cfg_debug = format!("{cfg:?}");
+    assert!(
+        cfg_debug.contains("[REDACTED]") && !cfg_debug.contains("nt_v4_secret_token"),
+        "Trace Debug must redact api_v4_token: {cfg_debug}"
+    );
+    let blank_cfg: Trace = serde_json::from_value(serde_json::json!({
+        "api_v4_token": "   "
+    }))
+    .expect("blank token treated as None");
+    assert_eq!(blank_cfg.api_v4_token, None);
+    assert!(
+        serde_json::from_value::<Trace>(serde_json::json!({
+            "api_v4_token": "bad\u{0000}token"
+        }))
+        .is_err(),
+        "control characters in api_v4_token JSON override must be rejected"
+    );
+
+    let china_plan = || Plan {
+        ipv4: vec![Planned {
+            target: listed("pek-4809", "Beijing Telecom CN2"),
+            host: Ok("ipv4.pek-4809.endpoint.nxtrace.org".to_owned()),
+            tcp_port: Some(443),
+        }],
+        ipv6: Vec::new(),
+    };
+    let mut with_token = about(true);
+    with_token.api_v4_token = Some("  nt_v4_secret_token  ".to_owned());
+    let about_debug = format!("{with_token:?}");
+    assert!(
+        about_debug.contains("[REDACTED]") && !about_debug.contains("nt_v4_secret_token"),
+        "About Debug must redact api_v4_token: {about_debug}"
+    );
+
+    let measured = measure_with(
+        china_plan(),
+        with_token,
+        &Exchanges::new(),
+        vec![
+            finished(Some(0), &fixture("reached.json")),
+            finished(
+                Some(1),
+                "2026/11/29 21:00:00 NextTrace API v4 failed for nt_v4_secret_token\n",
+            ),
+        ],
+        None,
+    )
+    .await;
+    assert_eq!(measured.jobs.len(), 2);
+    let expected_env = vec![(
+        OsString::from(trace::API_V4_TOKEN_ENV),
+        OsString::from("nt_v4_secret_token"),
+    )];
+    assert_eq!(measured.jobs[0].envs, expected_env);
+    assert_eq!(measured.jobs[1].envs, expected_env);
+    let output = measured.result.expect("ICMP route succeeded");
+    let tcp_route = &output.ipv4[0].tcp.as_ref().expect("tcp ran").route;
+    assert_eq!(
+        tcp_route,
+        &Route::Failed(TraceError::Error(
+            "NextTrace API v4 failed for [REDACTED]".to_owned()
+        ))
+    );
+    let serialized = format!("{output:?}");
+    assert!(
+        !serialized.contains("nt_v4_secret_token"),
+        "Output must never contain raw api_v4_token: {serialized}"
+    );
+
+    // When `geo` is disabled (`-d disable-geoip`), the token is not exposed to child processes.
+    let mut no_geo_with_token = about(false);
+    no_geo_with_token.api_v4_token = Some("nt_v4_secret_token".to_owned());
+    let no_geo = measure_with(
+        china_plan(),
+        no_geo_with_token,
+        &Exchanges::new(),
+        vec![
+            finished(Some(0), &fixture("loopback.json")),
+            finished(Some(0), &fixture("loopback.json")),
+        ],
+        None,
+    )
+    .await;
+    assert_eq!(no_geo.jobs.len(), 2);
+    assert!(no_geo.jobs[0].envs.is_empty());
+    assert!(no_geo.jobs[1].envs.is_empty());
 }
