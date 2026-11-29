@@ -12,6 +12,7 @@ pub mod parse;
 pub mod result;
 pub mod targets;
 
+use std::fmt;
 use std::io;
 use std::net::IpAddr;
 use std::path::Path;
@@ -82,12 +83,24 @@ pub const YOUTUBE: [&str; 2] = ["youtube-ipv4", "youtube-ipv6"];
 /// The names that the item asks for fast.com's answer by, over IPv4 and over IPv6.
 pub const NETFLIX: [&str; 2] = ["netflix-ipv4", "netflix-ipv6"];
 
+/// Environment variable read by NextTrace 1.7.6+ to switch hop GeoIP lookups from API v3 to HTTP
+/// API v4 (`https://api.nxtrace.org/v4/ipGeo`).
+pub const API_V4_TOKEN_ENV: &str = "NEXTTRACE_API_V4_TOKEN";
+
 /// The families in the order that the item traces them, with the index of each one's answers in
 /// [`YOUTUBE`] and [`NETFLIX`].
 const FAMILIES: [(IpFamily, usize); 2] = [(IpFamily::Ipv4, 0), (IpFamily::Ipv6, 1)];
 
+/// Trims surrounding whitespace from a raw `NEXTTRACE_API_V4_TOKEN` value and returns `None` when
+/// empty or when any control character remains.
+#[must_use]
+pub fn normalize_api_v4_token(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    (!trimmed.is_empty() && !trimmed.chars().any(char::is_control)).then(|| trimmed.to_owned())
+}
+
 /// Route tracing, as its configuration sets it.
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Trace {
     /// The groups whose targets to trace: `services`, `china`, `international` or `all`; none
@@ -112,6 +125,49 @@ pub struct Trace {
     /// Total probe size in bytes (IP and TCP headers included) for TCP traces (`64..=1500`).
     #[serde(deserialize_with = "deserialize_large_packets")]
     pub large_packets: u16,
+    /// Optional NextTrace API v4 token forwarded via `NEXTTRACE_API_V4_TOKEN` when `geo` is `true`;
+    /// never written to reports or logs.
+    #[serde(default, deserialize_with = "deserialize_api_v4_token")]
+    pub api_v4_token: Option<String>,
+}
+
+impl fmt::Debug for Trace {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Trace")
+            .field("groups", &self.groups)
+            .field("targets", &self.targets)
+            .field("list", &self.list)
+            .field("exchanges", &self.exchanges)
+            .field("youtube_api", &self.youtube_api)
+            .field("netflix_api", &self.netflix_api)
+            .field("geo", &self.geo)
+            .field("tcp", &self.tcp)
+            .field("large_packets", &self.large_packets)
+            .field(
+                "api_v4_token",
+                &self.api_v4_token.as_ref().map(|_| "[REDACTED]"),
+            )
+            .finish()
+    }
+}
+
+fn deserialize_api_v4_token<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let Some(raw) = Option::<String>::deserialize(deserializer)? else {
+        return Ok(None);
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed.chars().any(char::is_control) {
+        return Err(serde::de::Error::custom(
+            "api_v4_token must not contain control characters",
+        ));
+    }
+    Ok(Some(trimmed.to_owned()))
 }
 
 fn deserialize_large_packets<'de, D>(deserializer: D) -> Result<u16, D::Error>
@@ -141,6 +197,7 @@ impl Default for Trace {
             geo: true,
             tcp: true,
             large_packets: DEFAULT_LARGE_PACKETS,
+            api_v4_token: None,
         }
     }
 }
@@ -240,6 +297,10 @@ impl Plugin for Trace {
                 tcp: self.tcp,
                 large_packets: self.large_packets,
             },
+            api_v4_token: self
+                .api_v4_token
+                .as_deref()
+                .and_then(normalize_api_v4_token),
             unknown: chosen.unknown,
             exchanges: served,
         };

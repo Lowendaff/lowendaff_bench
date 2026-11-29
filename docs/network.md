@@ -187,15 +187,22 @@ sudo ./lowendaff-bench --only network.tcping --tcping-groups china,china-premium
    - **明确 6 列输出（`ASN` 与 `Network` 分离）**：路由表固定展示 `Hop | Address | ASN | Network | Place | Latency` 六列，将自治域号（如 `AS3462`、`AS2914`）单独拆分至 `ASN` 列，运营商/机构名称保留在 `Network` 列；超时无响应跳点直接输出字面量 `*`（在 Markdown 模式下采用上下文感知转义，不会误转义为 `\*`），并在 `-f markdown` 模式下按 `### Public services` / `### Mainland China` / `### International` 与 `#### <Target> (IPv4|IPv6)` 分级组织，大陆目标在同一子标题下依次展示 ICMP 表与 TCP 大包表；
    - 结合 `Lowendaff/bench_data` 自动同步 PeeringDB 生成的 `servers/netflix-ix.json`（`net_id=457`），当路由经过 Netflix 在全球各大互联网交换中心（如 Equinix、DE-CIX、HKIX、BBIX 等）的对等互联端口 IP 时，自动在跳点 `Network` 列标注所属 IX 名称（如 `[HKIX]`）。
    - **本机跳点脱敏**：未传入 `--show-ip` 时，ICMP 与 TCP 大包路由路径中凡是匹配本机公网 IPv4 / IPv6 的跳点均自动打码（中间运营商路由器 IP 原样保留）。
+4. **`NEXTTRACE_API_V4_TOKEN` 环境变量直通与子进程环境隔离**：
+   - 主程序在启动所有外部工具前会统一剥离宿主 Shell 中的代理环境变量（`HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY` 及其小写形式）以及全部 `NEXTTRACE_*`、`IPDBONE_*`、`GLOBALPING_TOKEN` 环境变量，防止外部环境变量篡改探测协议或将凭据泄露给其他跑分子工具。
+   - 若在启动主程序时传入了非空的 `NEXTTRACE_API_V4_TOKEN` 环境变量（注意普通 `sudo` 默认会清理环境变量，请使用 `sudo NEXTTRACE_API_V4_TOKEN=<token> ./lowendaff-bench ...` 内联传入），主程序仅在 `network.trace` 启用跳点归属地查询（`geo = true`）时将该令牌单独注入 `nexttrace` 子进程，使跳点 GeoIP 查询自动从默认的 API v3（WebSocket + PoW）切换至 `NextTrace API v4` HTTPS 接口（`https://api.nxtrace.org/v4/ipGeo`）；令牌本身绝不会出现在 `-v` 进度日志、调试输出或任何格式的测试报告中。
 
 ### 命令行参数与示例
 - `--trace-groups <services|china|international|all>`：按分组筛选追踪目标
 - `--no-trace-tcp`：跳过中国大陆目标的 TCP 大包追踪（仅跑常规 ICMP）
 - `--trace-packet-size <64..=1500>`：自定义 TCP 大包整包字节数（默认 `1024`）
+- `NEXTTRACE_API_V4_TOKEN=<token>`（环境变量，可选）：为 `nexttrace` 启用 NextTrace API v4 跳点 GeoIP 查询
 
 ```sh
 # 追踪流媒体边缘缓存节点与中国大陆三网目标（自动附带 1024 字节 IPv4 TCP 大包追踪）
 sudo ./lowendaff-bench --only network.trace --trace-groups services,china
+
+# 传入 NEXTTRACE_API_V4_TOKEN 使用 NextTrace API v4 查询跳点 ASN 与归属地（令牌不写入报告与日志）
+sudo NEXTTRACE_API_V4_TOKEN=your_token_here ./lowendaff-bench --only network.trace
 
 # 仅执行常规 ICMP 追踪，跳过 TCP 大包测试
 sudo ./lowendaff-bench --only network.trace --no-trace-tcp

@@ -81,6 +81,13 @@ pub use taier_picker::TaierPickerModal;
 /// Runs the interactive TUI session until the user exits.
 #[must_use]
 pub fn run(registry: &[Entry]) -> ExitCode {
+    run_with_trace_token(registry, None)
+}
+
+/// Runs the interactive TUI session, forwarding an ambient `NEXTTRACE_API_V4_TOKEN` into
+/// `network.trace` runs launched from the session.
+#[must_use]
+pub fn run_with_trace_token(registry: &[Entry], trace_token: Option<&str>) -> ExitCode {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         let msg = crate::report::terminal::strip_terminal_controls(
             &locale::words().tui_not_a_tty(),
@@ -122,7 +129,13 @@ pub fn run(registry: &[Entry]) -> ExitCode {
     let stop_reader = Arc::new(AtomicBool::new(false));
     let ev_rx = spawn_event_reader(Arc::clone(&stop_reader));
 
-    let exit = runtime.block_on(event_loop(registry, &mut term.terminal, ev_rx, &logs));
+    let exit = runtime.block_on(event_loop(
+        registry,
+        &mut term.terminal,
+        ev_rx,
+        &logs,
+        trace_token,
+    ));
     stop_reader.store(true, Ordering::Relaxed);
     drop(term);
     runtime.shutdown_background();
@@ -283,6 +296,7 @@ async fn event_loop(
     terminal: &mut Terminal<CrosstermBackend<Stdout>>,
     mut ev_rx: UnboundedReceiver<TermEvent>,
     logs: &LogSink,
+    trace_token: Option<&str>,
 ) -> LoopExit {
     let mut session = Session::new(registry);
     let mut active_run: Option<ActiveRun> = None;
@@ -329,7 +343,7 @@ async fn event_loop(
                     Command::None => {}
                     Command::StartRun => {
                         if active_run.is_none() {
-                            match launch_run(&mut session, registry, logs) {
+                            match launch_run(&mut session, registry, logs, trace_token) {
                                 Ok(run) => active_run = Some(run),
                                 Err(err) => session.set_note(session::NoteKind::Error, err),
                             }
@@ -459,10 +473,11 @@ fn launch_run(
     session: &mut Session,
     registry: &[Entry],
     logs: &LogSink,
+    trace_token: Option<&str>,
 ) -> Result<ActiveRun, String> {
     let planned = session
         .config
-        .build_plan(registry)
+        .build_plan_with_trace_token(registry, trace_token)
         .map_err(|errs| errs.join("; "))?;
     let proxy = DownloadProxy::try_new(
         Some(&session.config.global.socks5_proxy),

@@ -36,7 +36,7 @@
 
 - **固定バージョンと厳格な整合性検証**：外部測定ツール（`sysbench`、`7zz`、`UnixBench`、`HPL`、`PassMark`、`fio`、`iperf3`、`NextTrace`、`Geekbench 7`、`smartctl`、`STREAM`、`multichase`、`y-cruncher`、`mprime`）は固定バージョンを HTTPS 経由で取得し、実行前にファイルサイズと `SHA-256` ハッシュを検証します。ホスト側にインストール済みの同名バイナリは一切呼び出しません。
 - **権限分離と安全なクリーンアップ**：特権不要な外部ツールは権限を落としたプロセスグループおよび一時ディレクトリ内で実行されます。`Ctrl-C` や `SIGTERM` / `SIGHUP` 受信時には子プロセスグループの終了、一時 Swap の解除・削除、端末状態の復元、作業ディレクトリの削除を自動で行います。
-- **ダウンロード専用プロキシの分離**：`--socks5-proxy` と `--github-proxy` はツールおよび公開リストの取得にのみ使用されます。`HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` 環境変数は無視・除去されるため、IP 判定・速度・経路・BGP・配信チェックは常にホストの直接通信を測定します。
+- **ダウンロード専用プロキシと環境変数の分離**：`--socks5-proxy` と `--github-proxy` はツールおよび公開リストの取得にのみ使用されます。`HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` / `NO_PROXY` および `NEXTTRACE_*` などの GeoIP プロバイダ環境変数は子プロセスから除去されるため、IP 判定・速度・経路・BGP・配信チェックは常にホストの直接通信を測定します（`NEXTTRACE_API_V4_TOKEN` が設定されている場合のみ `network.trace` の子プロセスに限定して渡され、ログやレポートには一切出力されません）。
 - **既定のプライバシーマスク**：`--show-ip` を明示しない限り、グローバル IPv4/IPv6 アドレス、逆引きホスト名、MAC アドレス、シリアル番号はすべての出力形式およびアップロードされる BGP SVG トポロジー図で自動的に伏せ字になります。
 
 セキュリティ上の問題を発見された場合は、公開 Issue に認証情報や未マスクのアドレスを記載せず、[@Lowendaff](https://github.com/Lowendaff) または [GitHub Issues](https://github.com/Lowendaff/lowendaff_bench/issues) までご連絡ください。
@@ -140,6 +140,7 @@ sudo ./lowendaff-bench --only network.taier --taier beijing:cu,guangdong/shenzhe
 sudo ./lowendaff-bench --only network.cloudflare,network.inetspeed --inetspeed-threads 8
 sudo ./lowendaff-bench --only network.tcping --tcping-groups china,china-premium --tcping-all
 sudo ./lowendaff-bench --only network.trace --trace-groups china
+sudo NEXTTRACE_API_V4_TOKEN=<token> ./lowendaff-bench --only network.trace --trace-groups china
 sudo ./lowendaff-bench --only ip.media --media-groups global,asia
 
 # 10. 25 番メールポートが制限されているクラウドで、メール疎通確認を除いて IP 品質を調べる

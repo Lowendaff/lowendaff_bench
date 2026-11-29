@@ -49,11 +49,13 @@ binary is named `lowendaff-bench` and built from the `bench` workspace orchestra
   running in isolated per-plugin working directories and process groups. Pressing `Ctrl-C` or
   receiving `SIGTERM`/`SIGHUP` stops child process groups, unmounts temporary swap files, restores
   terminal raw mode, and deletes temporary directories cleanly.
-- **Strict download-proxy isolation**: `--socks5-proxy` and `--github-proxy` apply exclusively to
-  downloading helper binaries and static target lists. Ambient proxy environment variables
-  (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`) are ignored and stripped from child processes so IP
-  detection, speed tests, route traces, BGP lookups, and streaming probes always reflect direct
-  host connectivity.
+- **Strict download-proxy & environment isolation**: `--socks5-proxy` and `--github-proxy` apply
+  exclusively to downloading helper binaries and static target lists. Ambient proxy (`HTTP_PROXY`,
+  `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`) and `NEXTTRACE_*` / GeoIP provider environment variables
+  are stripped from child processes so IP detection, speed tests, route traces, BGP lookups, and
+  streaming probes always reflect direct host connectivity; when `NEXTTRACE_API_V4_TOKEN` is set in
+  the process environment, it is forwarded exclusively to `network.trace` (and never logged or
+  written to reports).
 - **Default privacy masking**: Public IPv4/IPv6 addresses, reverse DNS hostnames, MAC addresses,
   and hardware serial numbers/UUIDs are masked or omitted by default across text, Markdown, JSON,
   and uploaded BGP SVG topology diagrams unless `--show-ip` is explicitly passed.
@@ -196,6 +198,7 @@ sudo ./lowendaff-bench --only network.taier --taier beijing:cu,guangdong/shenzhe
 sudo ./lowendaff-bench --only network.cloudflare,network.inetspeed --inetspeed-threads 8
 sudo ./lowendaff-bench --only network.tcping --tcping-groups china,china-premium --tcping-all
 sudo ./lowendaff-bench --only network.trace --trace-groups china
+sudo NEXTTRACE_API_V4_TOKEN=<token> ./lowendaff-bench --only network.trace --trace-groups china
 sudo ./lowendaff-bench --only ip.media --media-groups global,asia
 
 # 10. Check IP reputation without testing outbound mail port 25 (useful on strict cloud providers)

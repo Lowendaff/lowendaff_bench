@@ -232,6 +232,8 @@ async fn inherited_proxy_variables_are_removed_from_tool_environment() {
         "https_proxy",
         "ALL_PROXY",
         "all_proxy",
+        "NO_PROXY",
+        "no_proxy",
     ];
     if std::env::var_os("BENCH_JOB_PROXY_SUBTEST").is_none() {
         let exe = std::env::current_exe().expect("test binary path");
@@ -257,16 +259,105 @@ async fn inherited_proxy_variables_are_removed_from_tool_environment() {
         );
     }
     let (ctx, _channels) = context(CancellationToken::new());
-    let script = "printf '%s|%s|%s|%s|%s|%s\n' \"$HTTP_PROXY\" \"$http_proxy\" \"$HTTPS_PROXY\" \
-         \"$https_proxy\" \"$ALL_PROXY\" \"$all_proxy\"";
+    let script = "printf '%s|%s|%s|%s|%s|%s|%s|%s\n' \"$HTTP_PROXY\" \"$http_proxy\" \
+        \"$HTTPS_PROXY\" \"$https_proxy\" \"$ALL_PROXY\" \"$all_proxy\" \
+        \"$NO_PROXY\" \"$no_proxy\"";
     let outcome = shell(script, Duration::from_secs(30)).run(&ctx).await;
     assert_eq!(
         outcome.ended,
         Ok(Output {
             code: Some(0),
-            text: "|||||\n".to_owned(),
+            text: "|||||||\n".to_owned(),
         })
     );
+}
+
+#[tokio::test]
+async fn inherited_nexttrace_variables_are_isolated_unless_explicitly_given_in_job_envs() {
+    let vars = [
+        "NEXTTRACE_API_V4_TOKEN",
+        "NEXTTRACE_TOKEN",
+        "NEXTTRACE_PROXY",
+        "NEXTTRACE_DATAPROVIDER",
+        "NEXTTRACE_HOSTPORT",
+        "NEXTTRACE_POWPROVIDER",
+        "NEXTTRACE_DISABLEMPLS",
+        "NEXTTRACE_ENABLEHIDDENDSTIP",
+        "NEXTTRACE_RANDOMPORT",
+        "NEXTTRACE_MAXATTEMPTS",
+        "NEXTTRACE_ICMPMODE",
+        "NEXTTRACE_UNINTERRUPTED",
+        "NEXTTRACE_DEVMODE",
+        "NEXTTRACE_DEBUG",
+        "NEXTTRACE_DEPLOY_ADDR",
+        "NEXTTRACE_DEPLOY_TOKEN",
+        "NEXTTRACE_ALLOW_CROSS_ORIGIN",
+        "NEXTTRACE_IPINFOLOCALPATH",
+        "NEXTTRACE_CHUNZHENURL",
+        "NEXTTRACE_IPINFO_TOKEN",
+        "NEXTTRACE_IPINSIGHT_TOKEN",
+        "NEXTTRACE_IPAPI_BASE",
+        "IPDBONE_BASE_URL",
+        "IPDBONE_API_ID",
+        "IPDBONE_API_KEY",
+        "GLOBALPING_TOKEN",
+    ];
+    if std::env::var_os("BENCH_JOB_NEXTTRACE_SUBTEST").is_none() {
+        let exe = std::env::current_exe().expect("test binary path");
+        let mut cmd = std::process::Command::new(exe);
+        cmd.args([
+            "--exact",
+            "inherited_nexttrace_variables_are_isolated_unless_explicitly_given_in_job_envs",
+            "--nocapture",
+        ])
+        .env("BENCH_JOB_NEXTTRACE_SUBTEST", "1");
+        for var in vars {
+            cmd.env(var, "ambient-leak");
+        }
+        let status = cmd.status().expect("child test process runs");
+        assert!(status.success(), "child test exited with {status}");
+        return;
+    }
+    for var in vars {
+        assert_eq!(
+            std::env::var(var).as_deref(),
+            Ok("ambient-leak"),
+            "parent environment holds {var}"
+        );
+    }
+    let (ctx, mut channels) = context(CancellationToken::new());
+    let check_script =
+        "env | grep -E '^(NEXTTRACE_|IPDBONE_|GLOBALPING_TOKEN=)' | LC_ALL=C sort || true";
+    let plain = shell(check_script, Duration::from_secs(30)).run(&ctx).await;
+    assert_eq!(
+        plain.ended,
+        Ok(Output {
+            code: Some(0),
+            text: String::new(),
+        }),
+        "all ambient NEXTTRACE_*, IPDBONE_*, and GLOBALPING_TOKEN vars must be stripped"
+    );
+
+    let mut injected = shell(check_script, Duration::from_secs(30));
+    injected.envs = vec![("NEXTTRACE_API_V4_TOKEN".into(), "explicit-v4-secret".into())];
+    let with_token = injected.run(&ctx).await;
+    assert_eq!(
+        with_token.ended,
+        Ok(Output {
+            code: Some(0),
+            text: "NEXTTRACE_API_V4_TOKEN=explicit-v4-secret\n".to_owned(),
+        }),
+        "explicit NEXTTRACE_API_V4_TOKEN in Job::envs is delivered while others stay stripped"
+    );
+    let runs = reported(&mut channels);
+    assert_eq!(runs.len(), 2);
+    for run in &runs {
+        let joined = run.command.join(" ");
+        assert!(
+            !joined.contains("explicit-v4-secret"),
+            "ToolRun progress report must never expose Job::envs secrets: {run:?}"
+        );
+    }
 }
 
 #[tokio::test]

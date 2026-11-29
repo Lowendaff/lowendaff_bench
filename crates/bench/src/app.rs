@@ -34,6 +34,7 @@ use plugin_network::taier::SelectorError as TaierSelectorError;
 use plugin_network::taier::Taier;
 use plugin_network::taier::nodes::Location as TaierLocation;
 use plugin_network::tcping::Tcping;
+use plugin_network::trace;
 use plugin_network::trace::Trace;
 use tokio::io::AsyncRead;
 use tokio::time::Instant as TokioInstant;
@@ -602,6 +603,16 @@ pub fn prepare_with_proxy(
     cli: &Cli,
     registry: &[Entry],
 ) -> Result<(Vec<Planned<Measured>>, DownloadProxy), Vec<String>> {
+    prepare_with_proxy_and_trace_token(cli, registry, None)
+}
+
+/// Like [`prepare_with_proxy`], forwarding an ambient `NEXTTRACE_API_V4_TOKEN` into
+/// `network.trace` when that item is selected.
+pub fn prepare_with_proxy_and_trace_token(
+    cli: &Cli,
+    registry: &[Entry],
+    trace_token: Option<&str>,
+) -> Result<(Vec<Planned<Measured>>, DownloadProxy), Vec<String>> {
     let mut errors = Vec::new();
     let proxy = match download_proxy(cli) {
         Ok(proxy) => Some(proxy),
@@ -702,6 +713,9 @@ pub fn prepare_with_proxy(
             return Err(errors);
         }
     };
+    if ids.contains(&Trace::DESCRIPTOR.id) {
+        trace_api_v4_token(&mut settings, trace_token);
+    }
     match (orchestrator::plan(registry, &ids, &settings), proxy) {
         (Ok(planned), Some(proxy)) if errors.is_empty() => Ok((planned, proxy)),
         (Ok(_), _) => Err(errors),
@@ -1247,6 +1261,23 @@ pub fn trace_settings(
         if let Some(size) = large_packets {
             table.insert("large_packets".to_owned(), serde_json::Value::from(size));
         }
+    }
+}
+
+/// Injects an ambient `NEXTTRACE_API_V4_TOKEN` into `network.trace`'s settings table unless
+/// `--internal-overrides` already set `api_v4_token`.
+pub fn trace_api_v4_token(settings: &mut BTreeMap<String, serde_json::Value>, token: Option<&str>) {
+    let Some(raw) = token else {
+        return;
+    };
+    let Some(clean) = trace::normalize_api_v4_token(raw) else {
+        return;
+    };
+    let table = plugin_table(settings, Trace::DESCRIPTOR.id);
+    if let Some(table) = table.as_object_mut()
+        && !table.contains_key("api_v4_token")
+    {
+        table.insert("api_v4_token".to_owned(), serde_json::Value::String(clean));
     }
 }
 
