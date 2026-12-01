@@ -80,7 +80,7 @@ pub fn parse(response: &HttpResponse) -> Result<ProviderData, ProviderFailure> {
         .and_then(parse::clean_text);
 
     let (asn, org) = match val.get("org").and_then(Value::as_str) {
-        Some(raw) => split_asn_org(raw),
+        Some(raw) => parse::split_asn_org(raw),
         None => (None, None),
     };
 
@@ -100,21 +100,4 @@ pub fn parse(response: &HttpResponse) -> Result<ProviderData, ProviderFailure> {
         flags,
         ..ProviderData::default()
     })
-}
-
-fn split_asn_org(raw: &str) -> (Option<u32>, Option<String>) {
-    let trimmed = raw.trim();
-    let has_as_prefix = |token: &str| token.starts_with("AS") || token.starts_with("as");
-    if let Some((first, rest)) = trimmed.split_once(char::is_whitespace)
-        && has_as_prefix(first)
-        && let Some(asn) = parse::parse_asn(first)
-    {
-        return (Some(asn), parse::clean_text(rest));
-    }
-    if has_as_prefix(trimmed)
-        && let Some(asn) = parse::parse_asn(trimmed)
-    {
-        return (Some(asn), None);
-    }
-    (None, parse::clean_text(trimmed))
 }

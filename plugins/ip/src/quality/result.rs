@@ -1,4 +1,4 @@
-//! Pure data types for `ip.quality`: network identity, native/broadcast origin, usage type,
+//! Pure data types for `ip.quality`: network identity, RIR registration, usage type,
 //! multi-source risk scores and risk factors, DNSBL blacklist hits, and port-25 mail checks.
 
 use std::net::IpAddr;
@@ -45,25 +45,6 @@ pub enum UsageType {
     Government,
     /// Anycast or edge content delivery network (`cdn`).
     ContentDelivery,
-}
-
-/// Whether the IP operates in the country where its RIR block is registered.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub enum Origin {
-    /// RIR registration country matches the operational GeoIP consensus country.
-    Native {
-        /// Two-letter ISO 3166-1 alpha-2 country code.
-        country: String,
-    },
-    /// RIR registration country differs from the operational GeoIP consensus country.
-    Broadcast {
-        /// Country recorded in RIR WHOIS registration.
-        registered: String,
-        /// Operational GeoIP consensus country.
-        located: String,
-    },
-    /// Registration country or GeoIP country could not be determined.
-    Unknown,
 }
 
 /// Normalized qualitative risk tier.
@@ -184,13 +165,36 @@ pub struct FactorSummary {
     pub flagged_by: Vec<&'static str>,
 }
 
-/// Country vote count across GeoIP sources.
+/// Non-success outcome when querying a GeoIP source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum GeoIssue {
+    /// Source presented an anti-bot or WAF challenge (never bypassed).
+    BlockedWaf,
+    /// Source returned `HTTP 429` or quota exhaustion.
+    RateLimited,
+    /// Source does not cover or resolve for this IP family.
+    NoAddress,
+    /// Request timed out.
+    TimedOut,
+    /// Unexpected status, transport error, or payload shape (details recorded in `notes`).
+    Unexpected,
+}
+
+/// Geolocation observation reported by one independent GeoIP source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct GeoVote {
-    /// Two-letter ISO country code.
-    pub country: String,
-    /// Number of GeoIP sources reporting `country`.
-    pub count: usize,
+pub struct GeoSource {
+    /// Display name of the GeoIP source (`IPinfo`, `Cloudflare`, `IPWHOIS`, `DB-IP`, `ipapi.is`).
+    pub source: &'static str,
+    /// Two-letter ISO 3166-1 alpha-2 country code when resolved.
+    pub country: Option<String>,
+    /// City name when reported by this source.
+    pub city: Option<String>,
+    /// Region, state, or province name when reported by this source.
+    pub region: Option<String>,
+    /// IANA timezone identifier (such as `Europe/Berlin`) when reported by this source.
+    pub timezone: Option<String>,
+    /// Failure status when the request did not succeed (`None` on a valid response).
+    pub issue: Option<GeoIssue>,
 }
 
 /// Network and/or company usage classification reported by one intelligence provider.
@@ -256,20 +260,8 @@ pub struct FamilyReport {
     pub rir: Option<String>,
     /// Country recorded in official RIR registration.
     pub registered_country: Option<String>,
-    /// Majority-consensus operational GeoIP country.
-    pub geo_country: Option<String>,
-    /// Vote breakdown across GeoIP sources, highest count first.
-    pub geo_votes: Vec<GeoVote>,
-    /// Total GeoIP sources that reported a country code.
-    pub geo_total: usize,
-    /// Native vs broadcast classification.
-    pub origin: Origin,
-    /// City reported by a GeoIP source matching the consensus country.
-    pub city: Option<String>,
-    /// Region, state or province reported by a GeoIP source matching the consensus country.
-    pub region: Option<String>,
-    /// IANA timezone identifier (such as `Asia/Tokyo`) matching the consensus country.
-    pub timezone: Option<String>,
+    /// Per-source geolocation observations across the five independent GeoIP providers.
+    pub geolocation: Vec<GeoSource>,
     /// Primary network usage classification (`company_usage` falling back to `asn_usage`).
     pub usage: Option<UsageType>,
     /// Autonomous System / network operator usage classification.

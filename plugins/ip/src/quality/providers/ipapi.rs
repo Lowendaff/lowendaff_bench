@@ -1,6 +1,6 @@
-//! `ipapi.is` intelligence probe: RIR, ASN, company/ASN abuser score, usage type, GeoIP, and
-//! security flags (`is_proxy`, `is_vpn`, `is_tor`, `is_datacenter`, `is_abuser`, `is_crawler`,
-//! `is_bogon`).
+//! `ipapi.is` intelligence probe: supports both the full nested response (`rir`, `asn`, `company`,
+//! `location`, and risk flags) and the flat unauthenticated free-tier response (`asn` string,
+//! `company` string, `country` name, `city`, `region`, `timezone`, and `is_bogon`).
 
 use std::net::IpAddr;
 
@@ -48,7 +48,7 @@ pub fn probe<'a>(
     })
 }
 
-/// Parses `ipapi.is`'s JSON payload.
+/// Parses `ipapi.is`'s JSON payload (either nested full schema or flat free-tier schema).
 pub fn parse(response: &HttpResponse) -> Result<ProviderData, ProviderFailure> {
     if let Some(early) = parse::gate(response) {
         return Err(early);
@@ -73,13 +73,21 @@ pub fn parse(response: &HttpResponse) -> Result<ProviderData, ProviderFailure> {
         .get("rir")
         .and_then(Value::as_str)
         .and_then(parse::rir_name);
-    let asn_obj = val.get("asn");
-    let company_obj = val.get("company");
+    let asn_field = val.get("asn");
+    let asn_obj = asn_field.filter(|v| v.is_object());
+    let company_field = val.get("company");
+    let company_obj = company_field.filter(|v| v.is_object());
+
+    let (flat_asn, flat_asn_org) = match asn_field.and_then(Value::as_str) {
+        Some(raw) => parse::split_asn_org(raw),
+        None => (None, None),
+    };
     let asn = asn_obj
         .and_then(|obj| obj.get("asn"))
         .and_then(Value::as_u64)
         .and_then(|n| u32::try_from(n).ok())
-        .filter(|&n| n > 0);
+        .filter(|&n| n > 0)
+        .or(flat_asn);
     let org = asn_obj
         .and_then(|obj| {
             obj.get("org")
@@ -91,12 +99,19 @@ pub fn parse(response: &HttpResponse) -> Result<ProviderData, ProviderFailure> {
                         .and_then(parse::clean_text)
                 })
         })
+        .or(flat_asn_org)
         .or_else(|| {
             company_obj
                 .and_then(|obj| obj.get("name"))
                 .and_then(Value::as_str)
                 .and_then(parse::clean_text)
+        })
+        .or_else(|| {
+            company_field
+                .and_then(Value::as_str)
+                .and_then(parse::clean_text)
         });
+
     let registered_country = asn_obj
         .and_then(|obj| obj.get("country"))
         .and_then(Value::as_str)
@@ -104,17 +119,31 @@ pub fn parse(response: &HttpResponse) -> Result<ProviderData, ProviderFailure> {
     let geo_country = val
         .pointer("/location/country_code")
         .and_then(Value::as_str)
-        .and_then(parse::country_code);
+        .and_then(parse::country_code)
+        .or_else(|| {
+            val.get("country_code")
+                .and_then(Value::as_str)
+                .and_then(parse::country_code)
+        })
+        .or_else(|| {
+            val.get("country")
+                .and_then(Value::as_str)
+                .and_then(parse::country_or_name)
+        });
     let city = val
         .pointer("/location/city")
+        .or_else(|| val.get("city"))
         .and_then(Value::as_str)
         .and_then(parse::clean_place);
     let region = val
         .pointer("/location/state")
+        .or_else(|| val.get("region"))
+        .or_else(|| val.get("state"))
         .and_then(Value::as_str)
         .and_then(parse::clean_place);
     let timezone = val
         .pointer("/location/timezone")
+        .or_else(|| val.get("timezone"))
         .and_then(Value::as_str)
         .and_then(parse::clean_timezone);
 

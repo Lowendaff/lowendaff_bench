@@ -1175,7 +1175,7 @@ impl MediaWords for Japanese {
 
 impl IpWords for Japanese {
     fn ip_method(&self, choice: &IpChoice) -> String {
-        let mut parts = vec!["9 つの評価ソース"];
+        let mut parts = vec!["10 の評価ソース"];
         if choice.dnsbl {
             parts.push("DNSBL");
         }
@@ -1201,6 +1201,7 @@ impl IpWords for Japanese {
     fn ip_table(&self, table: IpTable) -> &'static str {
         match table {
             IpTable::Summary => "基本情報",
+            IpTable::Geolocation => "位置情報 (GeoIP)",
             IpTable::Scores => "リスクスコア",
             IpTable::Factors => "リスク要因",
             IpTable::BlacklistsAndMail => "ブラックリスト・メール (25 番)",
@@ -1210,7 +1211,7 @@ impl IpWords for Japanese {
     fn ip_headers(&self, table: IpTable) -> [&'static str; 3] {
         let first = match table {
             IpTable::Summary => "項目",
-            IpTable::Scores => "評価ソース",
+            IpTable::Geolocation | IpTable::Scores => "評価ソース",
             IpTable::Factors => "リスク要素",
             IpTable::BlacklistsAndMail => "確認項目",
         };
@@ -1224,21 +1225,9 @@ impl IpWords for Japanese {
             IpField::Asn => "ASN",
             IpField::Organization => "組織名",
             IpField::Registry => "レジストリ",
-            IpField::Origin => "IP 種別",
-            IpField::Location => "都市・地域",
-            IpField::Timezone => "タイムゾーン",
             IpField::AsnType => "ASN 区分",
             IpField::CompanyType => "組織区分",
-            IpField::GeoIp => "所在地 (GeoIP)",
         }
-    }
-
-    fn ip_native(&self, country: &str) -> String {
-        format!("ネイティブ IP ({country})")
-    }
-
-    fn ip_broadcast(&self, registered: &str, located: &str) -> String {
-        format!("ブロードキャスト IP ({registered} -> {located})")
     }
 
     fn ip_usage(&self, code: &str) -> &'static str {

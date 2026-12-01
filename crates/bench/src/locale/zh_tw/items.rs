@@ -1167,7 +1167,7 @@ impl MediaWords for TraditionalChinese {
 
 impl IpWords for TraditionalChinese {
     fn ip_method(&self, choice: &IpChoice) -> String {
-        let mut parts = vec!["9 家情報源"];
+        let mut parts = vec!["10 家情報源"];
         if choice.dnsbl {
             parts.push("DNSBL 黑名單");
         }
@@ -1193,6 +1193,7 @@ impl IpWords for TraditionalChinese {
     fn ip_table(&self, table: IpTable) -> &'static str {
         match table {
             IpTable::Summary => "基本資訊",
+            IpTable::Geolocation => "地理位置",
             IpTable::Scores => "風控與詐欺評分",
             IpTable::Factors => "風險標籤統計",
             IpTable::BlacklistsAndMail => "黑名單與 25 郵件連接埠",
@@ -1202,7 +1203,7 @@ impl IpWords for TraditionalChinese {
     fn ip_headers(&self, table: IpTable) -> [&'static str; 3] {
         let first = match table {
             IpTable::Summary => "屬性",
-            IpTable::Scores => "資料來源",
+            IpTable::Geolocation | IpTable::Scores => "資料來源",
             IpTable::Factors => "風險標籤",
             IpTable::BlacklistsAndMail => "檢測項目",
         };
@@ -1216,21 +1217,9 @@ impl IpWords for TraditionalChinese {
             IpField::Asn => "ASN",
             IpField::Organization => "所屬機構",
             IpField::Registry => "註冊局",
-            IpField::Origin => "IP 來源",
-            IpField::Location => "所在城市",
-            IpField::Timezone => "時區",
             IpField::AsnType => "ASN 類型",
             IpField::CompanyType => "機構類型",
-            IpField::GeoIp => "地理位置",
         }
-    }
-
-    fn ip_native(&self, country: &str) -> String {
-        format!("原生 IP ({country})")
-    }
-
-    fn ip_broadcast(&self, registered: &str, located: &str) -> String {
-        format!("廣播 IP ({registered} -> {located})")
     }
 
     fn ip_usage(&self, code: &str) -> &'static str {

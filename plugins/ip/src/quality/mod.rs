@@ -1,7 +1,8 @@
-//! IP reputation (`ip.quality`): evaluates the host's public IPv4 and IPv6 addresses across nine
-//! unauthenticated intelligence sources, 25 public DNSBL zones, and eight mail providers' inbound
-//! MX servers on TCP port 25.
+//! IP reputation (`ip.quality`): evaluates the host's public IPv4 and IPv6 addresses across ten
+//! unauthenticated intelligence and GeoIP sources, 25 public DNSBL zones, and eight mail providers'
+//! inbound MX servers on TCP port 25.
 
+pub mod country;
 pub mod dnsbl;
 pub mod mail;
 pub mod measure;
@@ -25,11 +26,11 @@ pub use result::DnsblSummary;
 pub use result::FactorSummary;
 pub use result::Failure;
 pub use result::FamilyReport;
-pub use result::GeoVote;
+pub use result::GeoIssue;
+pub use result::GeoSource;
 pub use result::GreyNoiseClass;
 pub use result::MailCheck;
 pub use result::MailStatus;
-pub use result::Origin;
 pub use result::Output;
 pub use result::RiskFactor;
 pub use result::RiskLevel;

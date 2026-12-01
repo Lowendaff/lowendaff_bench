@@ -10,6 +10,7 @@ use bench_api::HttpResponse;
 use bench_api::IpFamily;
 use serde_json::Value;
 
+use super::country;
 use super::result::Output;
 use super::result::RiskFactor;
 use super::result::RiskLevel;
@@ -250,6 +251,13 @@ pub fn country_code(raw: &str) -> Option<String> {
     None
 }
 
+/// Normalizes either a two-letter ISO country code (`"SE"`) or a full English country name
+/// (`"Sweden"`, `"The Netherlands"`) into its uppercase two-letter ISO code.
+#[must_use]
+pub fn country_or_name(raw: &str) -> Option<String> {
+    country_code(raw).or_else(|| country::from_name(raw))
+}
+
 /// Normalizes an RIR authority name (`"ripe"` -> `"RIPE"`, `"arin"` -> `"ARIN"`).
 #[must_use]
 pub fn rir_name(raw: &str) -> Option<String> {
@@ -281,6 +289,26 @@ pub fn parse_asn(raw: &str) -> Option<u32> {
         .next()?;
     let num: u32 = digits.parse().ok()?;
     (num > 0).then_some(num)
+}
+
+/// Splits a combined `"AS13335 Cloudflare, Inc."` string into `(Some(13335), Some("..."))`, or
+/// `(None, Some("1984 ehf"))` when no `"AS"` prefix is present.
+#[must_use]
+pub fn split_asn_org(raw: &str) -> (Option<u32>, Option<String>) {
+    let trimmed = raw.trim();
+    let has_as_prefix = |token: &str| token.starts_with("AS") || token.starts_with("as");
+    if let Some((first, rest)) = trimmed.split_once(char::is_whitespace)
+        && has_as_prefix(first)
+        && let Some(asn) = parse_asn(first)
+    {
+        return (Some(asn), clean_text(rest));
+    }
+    if has_as_prefix(trimmed)
+        && let Some(asn) = parse_asn(trimmed)
+    {
+        return (Some(asn), None);
+    }
+    (None, clean_text(trimmed))
 }
 
 /// Maps a usage-type label from providers onto [`UsageType`].

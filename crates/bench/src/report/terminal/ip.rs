@@ -15,10 +15,10 @@ use plugin_ip::quality;
 use plugin_ip::quality::DnsblSummary;
 use plugin_ip::quality::FactorSummary;
 use plugin_ip::quality::FamilyReport;
+use plugin_ip::quality::GeoIssue;
 use plugin_ip::quality::GreyNoiseClass;
 use plugin_ip::quality::MailCheck;
 use plugin_ip::quality::MailStatus;
-use plugin_ip::quality::Origin;
 use plugin_ip::quality::RiskFactor;
 use plugin_ip::quality::RiskLevel;
 use plugin_ip::quality::ScoreVerdict;
@@ -36,6 +36,9 @@ use crate::results::Report;
 
 /// Cell shown when an IP family is unreachable or a source does not cover it.
 const MISSING: &str = "—";
+
+/// GeoIP providers in table order.
+const GEO_SOURCES: [&str; 5] = ["IPinfo", "Cloudflare", "IPWHOIS", "DB-IP", "ipapi.is"];
 
 /// Score providers in table order.
 const SCORE_SOURCES: [&str; 5] = [
@@ -78,19 +81,25 @@ pub(super) fn quality(
     let summary_rows = build_summary_rows(v4, v6, show_ip);
     out.table_left(&sub, &summary_headers, &summary_rows);
 
-    // 2. Risk scores table.
+    // 2. Geolocation table.
+    out.heading(indent, words.ip_table(IpTable::Geolocation));
+    let geo_headers = words.ip_headers(IpTable::Geolocation).map(str::to_owned);
+    let geo_rows = build_geo_rows(v4, v6);
+    out.table_left(&sub, &geo_headers, &geo_rows);
+
+    // 3. Risk scores table.
     out.heading(indent, words.ip_table(IpTable::Scores));
     let score_headers = words.ip_headers(IpTable::Scores).map(str::to_owned);
     let score_rows = build_score_rows(v4, v6);
     out.table_left(&sub, &score_headers, &score_rows);
 
-    // 3. Risk factors table.
+    // 4. Risk factors table.
     out.heading(indent, words.ip_table(IpTable::Factors));
     let factor_headers = words.ip_headers(IpTable::Factors).map(str::to_owned);
     let factor_rows = build_factor_rows(v4, v6);
     out.table_left(&sub, &factor_headers, &factor_rows);
 
-    // 4. Blacklists & mail (port 25) table.
+    // 5. Blacklists & mail (port 25) table.
     if output.settings.dnsbl || output.settings.mail {
         out.heading(indent, words.ip_table(IpTable::BlacklistsAndMail));
         let bm_headers = words
@@ -252,25 +261,9 @@ fn build_summary_rows(
         rep.org.clone().unwrap_or_else(|| words.unknown())
     }));
     rows.push(pair(IpField::Registry, &registry_cell));
-    rows.push(pair(IpField::Origin, &origin_cell));
-    rows.push(pair(IpField::Location, &location_cell));
-    rows.push(pair(IpField::Timezone, &|rep| {
-        rep.timezone.clone().unwrap_or_else(|| words.unknown())
-    }));
     rows.push(pair(IpField::AsnType, &asn_type_cell));
     rows.push(pair(IpField::CompanyType, &company_type_cell));
-    rows.push(pair(IpField::GeoIp, &geo_cell));
     rows
-}
-
-fn location_cell(rep: &FamilyReport) -> String {
-    match (rep.city.as_deref(), rep.region.as_deref()) {
-        (Some(city), Some(region)) if city.eq_ignore_ascii_case(region) => city.to_owned(),
-        (Some(city), Some(region)) => format!("{city}, {region}"),
-        (Some(city), None) => city.to_owned(),
-        (None, Some(region)) => region.to_owned(),
-        (None, None) => locale::words().unknown(),
-    }
 }
 
 fn asn_type_cell(rep: &FamilyReport) -> String {
@@ -320,28 +313,48 @@ fn registry_cell(rep: &FamilyReport) -> String {
     }
 }
 
-fn origin_cell(rep: &FamilyReport) -> String {
-    let words = locale::words();
-    match &rep.origin {
-        Origin::Native { country } => words.ip_native(country),
-        Origin::Broadcast {
-            registered,
-            located,
-        } => words.ip_broadcast(registered, located),
-        Origin::Unknown => words.unknown(),
-    }
+fn build_geo_rows(v4: Option<&FamilyReport>, v6: Option<&FamilyReport>) -> Vec<Vec<String>> {
+    GEO_SOURCES
+        .into_iter()
+        .map(|source| {
+            vec![
+                source.to_owned(),
+                geo_for(v4, source, false),
+                geo_for(v6, source, true),
+            ]
+        })
+        .collect()
 }
 
-fn geo_cell(rep: &FamilyReport) -> String {
-    if rep.geo_votes.is_empty() || rep.geo_total == 0 {
-        return locale::words().unknown();
+fn geo_for(rep: Option<&FamilyReport>, source: &str, ipv6: bool) -> String {
+    let Some(rep) = rep else {
+        return MISSING.to_owned();
+    };
+    let Some(entry) = rep.geolocation.iter().find(|g| g.source == source) else {
+        return MISSING.to_owned();
+    };
+    let words = locale::words();
+    if let Some(issue) = entry.issue {
+        return match issue {
+            GeoIssue::BlockedWaf => words.media_cell(MediaCell::BlockedWaf, ipv6).to_owned(),
+            GeoIssue::RateLimited => words.media_cell(MediaCell::RateLimited, ipv6).to_owned(),
+            GeoIssue::NoAddress => MISSING.to_owned(),
+            GeoIssue::TimedOut => words.media_cell(MediaCell::TimedOut, ipv6).to_owned(),
+            GeoIssue::Unexpected => words.media_cell(MediaCell::Error, ipv6).to_owned(),
+        };
     }
-    let parts: Vec<String> = rep
-        .geo_votes
-        .iter()
-        .map(|vote| format!("{} ({}/{})", vote.country, vote.count, rep.geo_total))
-        .collect();
-    parts.join(", ")
+    let Some(cc) = entry.country.as_deref() else {
+        return MISSING.to_owned();
+    };
+    match (entry.city.as_deref(), entry.region.as_deref()) {
+        (Some(city), Some(region)) if city.eq_ignore_ascii_case(region) => {
+            format!("{cc} ({city})")
+        }
+        (Some(city), Some(region)) => format!("{cc} ({city}, {region})"),
+        (Some(city), None) => format!("{cc} ({city})"),
+        (None, Some(region)) => format!("{cc} ({region})"),
+        (None, None) => cc.to_owned(),
+    }
 }
 
 fn build_score_rows(v4: Option<&FamilyReport>, v6: Option<&FamilyReport>) -> Vec<Vec<String>> {
