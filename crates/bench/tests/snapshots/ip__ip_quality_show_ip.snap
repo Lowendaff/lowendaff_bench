@@ -3,7 +3,7 @@ source: crates/bench/tests/ip.rs
 expression: full
 ---
 [IP]
-  Direct checks (no proxy): 9 intelligence sources, DNSBLs, port-25 mail
+  Direct checks (no proxy): 10 intelligence sources, DNSBLs, port-25 mail
   Summary
     Field         IPv4                            IPv6
     Address       198.51.100.10                   2001:db8::10
@@ -11,12 +11,15 @@ expression: full
     ASN           AS13335                         AS13335
     Organization  Cloudflare, Inc.                Cloudflare, Inc.
     Registry      APNIC (SG)                      ARIN (US)
-    Origin        native (SG)                     broadcast (US -> SG)
-    Location      Singapore                       Singapore, Central
-    Timezone      Asia/Singapore                  Asia/Singapore
     ASN type      residential                     residential (ProxyCheck: hosting)
     Company type  residential (dual ISP)          hosting
-    GeoIP         SG (5/5)                        SG (4/5), US (1/5)
+  Geolocation
+    Source      IPv4            IPv6
+    IPinfo      SG (Singapore)  SG (Singapore, Central)
+    Cloudflare  SG              SG
+    IPWHOIS     SG (Singapore)  SG (Singapore)
+    DB-IP       SG (Singapore)  error
+    ipapi.is    SG (Singapore)  US (Ashburn, Virginia)
   Risk scores
     Source       IPv4                       IPv6
     Scamalytics  12/100 (low)               blocked (WAF)

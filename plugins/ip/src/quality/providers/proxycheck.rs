@@ -96,10 +96,8 @@ pub fn parse(response: &HttpResponse) -> Result<ProviderData, ProviderFailure> {
                 .and_then(Value::as_str)
                 .and_then(parse::clean_text)
         });
-    let geo_country = entry
-        .get("isocode")
-        .and_then(Value::as_str)
-        .and_then(parse::country_code);
+    // ProxyCheck mirrors DB-IP Free for geolocation (`isocode` / `city`), so `geo_country` is left
+    // unset here to avoid counting DB-IP twice in GeoIP consensus voting.
 
     let proxy_yes = entry
         .get("proxy")
@@ -161,7 +159,6 @@ pub fn parse(response: &HttpResponse) -> Result<ProviderData, ProviderFailure> {
     Ok(ProviderData {
         asn,
         org,
-        geo_country,
         asn_usage: usage,
         score,
         flags,

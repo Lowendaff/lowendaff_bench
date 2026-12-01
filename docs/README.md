@@ -31,7 +31,7 @@
 | [内存与缓存性能检测](memory.md) | `[Memory performance]` | 共享工作集规划器、`memory.sysbench`（顺序读写）、`memory.stream`（STREAM 四核函数）、`memory.latency`（各级缓存与主存延迟）、`memory.numa`（跨节点带宽与延迟矩阵） |
 | [磁盘健康与性能检测](disk.md) | `[Disks]` | `disk.health`（物理盘只读 SMART 与硬件 RAID 穿透）、`disk.fio`（对齐 YABS 的四块大小混合随机读写） |
 | [网络吞吐、中国三网、Cloudflare/Apple CDN 测速、TCP 握手延迟、路由与 BGP](network.md) | `[Network]` | `network.iperf3`（全球公网测速）、`network.taier`（纯 Rust 中国三网泰尔测速）、`network.cloudflare`（纯 Rust Cloudflare 双栈测速与 Bufferbloat/STUN 评估）、`network.inetspeed`（纯 Rust 双 DoH Apple CDN 单/多线程测速）、`network.tcping`（纯 Rust 双栈全国 31 省/精品网/全球枢纽 TCP 握手延迟与丢包探测）、`network.trace`（ICMP + TCP 路由追踪与 IX 识别）、`network.bgp`（全球 RIS 采集点 BGP 拓扑图） |
-| [IP 信誉度与流媒体解锁](ip.md) | `[IP]` | `ip.quality`（9 源情报聚合、原生/广播判定、DNSBL 黑名单与 25 端口邮局连通性）、`ip.media`（五大洲 68 平台双栈直连解锁检测） |
+| [IP 信誉度与流媒体解锁](ip.md) | `[IP]` | `ip.quality`（10 源情报与定位聚合、RIR 注册局归属、DNSBL 黑名单与 25 端口邮局连通性）、`ip.media`（五大洲 68 平台双栈直连解锁检测） |
 
 ## 统一执行生命周期
 

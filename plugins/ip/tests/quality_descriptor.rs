@@ -43,7 +43,7 @@ fn descriptor_applies_to_every_platform_needs_any_network_and_uses_no_external_t
 
 #[test]
 fn provider_dnsbl_and_mail_rosters_have_unique_ids_and_names() {
-    assert_eq!(providers::ALL.len(), 9);
+    assert_eq!(providers::ALL.len(), 10);
     let mut ids = BTreeSet::new();
     let mut names = BTreeSet::new();
     for spec in providers::ALL {

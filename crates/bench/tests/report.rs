@@ -59,7 +59,6 @@ use plugin_disk::health::result::Health;
 use plugin_disk::health::result::Values;
 use plugin_ip::quality;
 use plugin_ip::quality::FamilyReport;
-use plugin_ip::quality::Origin;
 use plugin_memory::stream;
 use plugin_network::bgp;
 use plugin_network::bgp::BgpPath;
@@ -659,15 +658,7 @@ fn json_format_is_structured_and_respects_show_ip_across_host_trace_and_ip_quali
         hostname: Some("host-203-0-113-7.example.net".to_owned()),
         rir: Some("APNIC".to_owned()),
         registered_country: Some("AU".to_owned()),
-        geo_country: Some("AU".to_owned()),
-        geo_votes: Vec::new(),
-        geo_total: 0,
-        origin: Origin::Native {
-            country: "AU".to_owned(),
-        },
-        city: Some("Sydney".to_owned()),
-        region: Some("New South Wales".to_owned()),
-        timezone: Some("Australia/Sydney".to_owned()),
+        geolocation: Vec::new(),
         usage: None,
         asn_usage: None,
         company_usage: None,
@@ -1563,15 +1554,7 @@ fn ip_quality_notes_redact_own_and_prefix_overlapping_ips_across_all_formats() {
         hostname: None,
         rir: Some("APNIC".to_owned()),
         registered_country: Some("AU".to_owned()),
-        geo_country: Some("AU".to_owned()),
-        geo_votes: Vec::new(),
-        geo_total: 0,
-        origin: Origin::Native {
-            country: "AU".to_owned(),
-        },
-        city: Some("Sydney".to_owned()),
-        region: Some("New South Wales".to_owned()),
-        timezone: Some("Australia/Sydney".to_owned()),
+        geolocation: Vec::new(),
         usage: None,
         asn_usage: None,
         company_usage: None,

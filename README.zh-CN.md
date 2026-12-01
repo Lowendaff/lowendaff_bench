@@ -260,7 +260,7 @@ sudo ./lowendaff-bench --all --socks5-proxy socks5h://127.0.0.1:1080 --download-
 | `network` | `network.tcping`<br>TCP 握手延迟 | 所有联网机器 | 纯 Rust 无特权双栈 TCP 握手 RTT、抖动、P95 与丢包率探测，覆盖全国 31 省三网、CN2/9929/CMIN2 精品网与 17 个全球核心枢纽，支持 800 ms 主备节点自动切换 | [`docs/network.md`](docs/network.md) |
 | `network` | `network.trace`<br>去程路由追踪 | 支持原始套接字的机器 | 追踪本机到 YouTube/Netflix 节点、国内三网（163/CN2/9929/CMIN2）及国际骨干网的每一跳路径（独立 `ASN` 与运营商名称六列展示并标注 IX 交换中心），看清线路是直连还是绕路 | [`docs/network.md`](docs/network.md) |
 | `network` | `network.bgp`<br>BGP 上游拓扑图 | 有公网 IP 的机器 | 查询本机 IP 所在网段的 BGP 宣告前缀、RPKI 签名状态与直连上游占比，在终端模式生成 `imageupload.app` 高清 SVG 拓扑图链接（不含本机 IP；Markdown 模式生成 Mermaid 矢量图，JSON 模式内置独立 SVG 源码） | [`docs/network.md`](docs/network.md) |
-| `ip` | `ip.quality`<br>IP 质量与纯净度 | 有公网 IP 的机器 | 汇总 9 家风控数据库结果，判断 IP 是**原生 IP** 还是**广播 IP**、属于机房还是家宽、欺诈风险高低、历史暴露端口、是否在 25 个黑名单里，以及 25 邮件端口是否开放 | [`docs/ip.md`](docs/ip.md) |
+| `ip` | `ip.quality`<br>IP 质量与纯净度 | 有公网 IP 的机器 | 汇总 10 家风控与定位数据源结果，展示 RIR 注册局归属、各数据源地理位置对照、机房或家宽用途、欺诈风险高低、历史暴露端口、25 个黑名单命中情况及 25 邮件端口连通性 | [`docs/ip.md`](docs/ip.md) |
 | `ip` | `ip.media`<br>流媒体解锁检测 | 所有联网机器 | 实测全球五大区域共 68 个流媒体与在线平台（Netflix、Disney+、YouTube、B站港澳台、巴哈姆特、Abema 等）能否正常解锁及识别到的所在地区 | [`docs/ip.md`](docs/ip.md) |
 | `cpu` | `cpu.bench`<br>CPU 综合基准与压测 | 所有服务器 *（按子项适配）* | 统一调度 8 项可选 CPU 子套件（`--cpu-bench`）：默认运行 `sysbench`、`7zip`、`unixbench`、`hpl`、`passmark` 与 `geekbench`，并支持按需开启 `ycruncher` 圆周率竞速与 `prime95` 烤机稳定性压测 | [`docs/cpu.md`](docs/cpu.md) |
 
@@ -273,7 +273,7 @@ sudo ./lowendaff-bench --all --socks5-proxy socks5h://127.0.0.1:1080 --download-
 `lowendaff-bench` 的设计思路、测试标准与底层能力离不开以下优秀的开源项目、跑分工具与公开数据平台，向所有原作者与维护者致以诚挚感谢：
 
 - **[YABS (Yet Another Bench Script)](https://github.com/masonr/yet-another-bench-script)**：`disk.fio` 四档块大小混合随机读写参数与速率展示格式，以及 `network.iperf3` 多线程上下行测速方案的重要参考。
-- **[IPQuality (`xykt/IPQuality`)](https://github.com/xykt/IPQuality)**：`ip.quality` 多数据源交叉比对、原生/广播 IP 识别、风险标签汇总、DNSBL 黑名单检查与 25 端口邮局测试的重要参考。
+- **[IPQuality (`xykt/IPQuality`)](https://github.com/xykt/IPQuality)**：`ip.quality` 多数据源交叉比对、RIR 注册局与风险标签汇总、DNSBL 黑名单检查与 25 端口邮局测试的重要参考。
 - **[RegionRestrictionCheck (`lmc999/RegionRestrictionCheck`)](https://github.com/lmc999/RegionRestrictionCheck)** 与 **[MediaUnlockTest (`HsukqiLee/MediaUnlockTest`)](https://github.com/HsukqiLee/MediaUnlockTest)**：`ip.media` 各地区流媒体解锁检测的重要参考。
 - **[NextTrace (`nxtrace/NTrace-core`)](https://github.com/nxtrace/NTrace-core)**：为 `network.trace` 提供精准轻量的路由追踪引擎与节点归属地信息。
 - **[peer.as (`Archeb/peer.as`)](https://github.com/Archeb/peer.as)**：`network.bgp` 自治域路径分层无交叉布局算法、Tier-1 截断、Prepend 折叠与 SVG 拓扑图绘制的重要参考。

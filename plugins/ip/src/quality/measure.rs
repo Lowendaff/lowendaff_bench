@@ -1,7 +1,6 @@
 //! Concurrent orchestration of intelligence providers, DNSBL checks, and port-25 mail probes,
-//! plus multi-source consensus aggregation for IPv4 and IPv6.
+//! plus multi-source identity, geolocation, and risk aggregation for IPv4 and IPv6.
 
-use std::collections::BTreeMap;
 use std::net::IpAddr;
 use std::net::SocketAddr;
 
@@ -22,9 +21,9 @@ use super::result::DnsblSummary;
 use super::result::FactorSummary;
 use super::result::Failure;
 use super::result::FamilyReport;
-use super::result::GeoVote;
+use super::result::GeoIssue;
+use super::result::GeoSource;
 use super::result::MailCheck;
-use super::result::Origin;
 use super::result::Output;
 use super::result::RiskFactor;
 use super::result::Settings;
@@ -260,36 +259,7 @@ pub fn aggregate(
         }
     }
 
-    let (geo_country, geo_votes, geo_total) = tally_geo(intel);
-    let matches_consensus = |data: &ProviderData| -> bool {
-        match (&geo_country, &data.geo_country) {
-            (Some(want), Some(got)) => want == got,
-            (None, _) => true,
-            (Some(_), None) => false,
-        }
-    };
-    let (city, region) = ["ipinfo", "ipapi", "ipwhois", "dbip"]
-        .iter()
-        .filter_map(|id| find_ok(id))
-        .filter(|d| matches_consensus(d) && (d.city.is_some() || d.region.is_some()))
-        .map(|d| (d.city.clone(), d.region.clone()))
-        .next()
-        .unwrap_or((None, None));
-    let timezone = ["ipinfo", "ipapi", "ipwhois"]
-        .iter()
-        .filter_map(|id| find_ok(id))
-        .filter(|d| matches_consensus(d))
-        .find_map(|d| d.timezone.clone());
-    let origin = match (&registered_country, &geo_country) {
-        (Some(reg), Some(geo)) if reg == geo => Origin::Native {
-            country: geo.clone(),
-        },
-        (Some(reg), Some(geo)) => Origin::Broadcast {
-            registered: reg.clone(),
-            located: geo.clone(),
-        },
-        _ => Origin::Unknown,
-    };
+    let geolocation = collect_geolocation(intel);
 
     let mut scores = Vec::new();
     let mut notes = Vec::new();
@@ -355,13 +325,7 @@ pub fn aggregate(
         hostname,
         rir,
         registered_country,
-        geo_country,
-        geo_votes,
-        geo_total,
-        origin,
-        city,
-        region,
-        timezone,
+        geolocation,
         usage,
         asn_usage,
         company_usage,
@@ -375,31 +339,44 @@ pub fn aggregate(
     }
 }
 
-fn tally_geo(
+const GEO_PROVIDER_IDS: [&str; 5] = ["ipinfo", "cloudflare", "ipwhois", "dbip", "ipapi"];
+
+fn collect_geolocation(
     intel: &[(Provider, Result<ProviderData, ProviderFailure>)],
-) -> (Option<String>, Vec<GeoVote>, usize) {
-    let mut counts: BTreeMap<String, (usize, usize)> = BTreeMap::new();
-    let mut total = 0;
-    for (order, (_, res)) in intel.iter().enumerate() {
-        if let Ok(data) = res
-            && let Some(code) = &data.geo_country
-        {
-            total += 1;
-            counts
-                .entry(code.clone())
-                .and_modify(|(c, _)| *c += 1)
-                .or_insert((1, order));
-        }
+) -> Vec<GeoSource> {
+    let mut out = Vec::new();
+    for id in GEO_PROVIDER_IDS {
+        let Some((spec, res)) = intel.iter().find(|(s, _)| s.id == id) else {
+            continue;
+        };
+        let entry = match res {
+            Ok(data) => {
+                let has_country = data.geo_country.is_some();
+                GeoSource {
+                    source: spec.name,
+                    country: data.geo_country.clone(),
+                    city: has_country.then(|| data.city.clone()).flatten(),
+                    region: has_country.then(|| data.region.clone()).flatten(),
+                    timezone: has_country.then(|| data.timezone.clone()).flatten(),
+                    issue: None,
+                }
+            }
+            Err(fail) => GeoSource {
+                source: spec.name,
+                country: None,
+                city: None,
+                region: None,
+                timezone: None,
+                issue: Some(match fail {
+                    ProviderFailure::BlockedWaf => GeoIssue::BlockedWaf,
+                    ProviderFailure::RateLimited => GeoIssue::RateLimited,
+                    ProviderFailure::NoAddress => GeoIssue::NoAddress,
+                    ProviderFailure::TimedOut => GeoIssue::TimedOut,
+                    ProviderFailure::Unexpected(_) => GeoIssue::Unexpected,
+                }),
+            },
+        };
+        out.push(entry);
     }
-    let mut ordered: Vec<(String, usize, usize)> = counts
-        .into_iter()
-        .map(|(code, (count, first))| (code, count, first))
-        .collect();
-    ordered.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.2.cmp(&b.2)));
-    let winner = ordered.first().map(|(code, _, _)| code.clone());
-    let votes = ordered
-        .into_iter()
-        .map(|(country, count, _)| GeoVote { country, count })
-        .collect();
-    (winner, votes, total)
+    out
 }

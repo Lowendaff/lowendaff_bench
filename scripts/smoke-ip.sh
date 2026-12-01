@@ -52,6 +52,10 @@ PAYLOADS = {
         200,
         b'{"data":{"authorities":["arin"],"records":[[{"key":"country","value":"US"}]]}}',
     ),
+    "ripestat-rir": (
+        200,
+        b'{"status":"ok","data":{"located_resources":[{"resource":"198.51.100.0/24","location":"US"}]}}',
+    ),
     "greynoise": (404, b'{"message":"not observed"}'),
     "shodan": (200, b'{"ports":[22,443],"tags":["cloud"],"vulns":[]}'),
     "ipinfo": (200, b'{"country":"US","org":"AS64500 Smoke Host"}'),
@@ -67,7 +71,11 @@ class HttpHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         parts = self.path.strip("/").split("/")
         key = parts[0] if parts else ""
-        status, body = PAYLOADS.get(key, (200, b"{}"))
+        if key == "cloudflare":
+            target_ip = parts[1] if len(parts) > 1 else "198.51.100.1"
+            status, body = 200, f"ip={target_ip}\nloc=US\n".encode("ascii")
+        else:
+            status, body = PAYLOADS.get(key, (200, b"{}"))
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))

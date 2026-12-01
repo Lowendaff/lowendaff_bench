@@ -2,7 +2,7 @@
 
 [返回文档目录](README.md) | [简体中文首页](../README.zh-CN.md)
 
-`[IP]` 章节完全由 Rust 原生双栈直连探针驱动（无需下载任何外部工具，且**强制绕过 `HTTPS_PROXY` / `ALL_PROXY` 等代理环境变量**），分别从安全声誉与区域内容可用性两个维度评估主机的公网 IPv4 与 IPv6 地址：**`ip.quality`** 检测 IP 纯净度、原生/广播属性、黑名单与 25 端口发信能力；**`ip.media`** 检测全球五大洲 68 个流媒体与在线平台的解锁状态。
+`[IP]` 章节完全由 Rust 原生双栈直连探针驱动（无需下载任何外部工具，且**强制绕过 `HTTPS_PROXY` / `ALL_PROXY` 等代理环境变量**），分别从安全声誉与区域内容可用性两个维度评估主机的公网 IPv4 与 IPv6 地址：**`ip.quality`** 检测 IP 纯净度、RIR 注册局归属、多源地理位置明细、黑名单与 25 端口发信能力；**`ip.media`** 检测全球五大洲 68 个流媒体与在线平台的解锁状态。
 
 ---
 
@@ -17,11 +17,9 @@
 
 ### 四大检测维度
 
-1. **9 源网络身份聚合与“原生 vs 广播 IP”判定**：
-   - 并发查询 9 个免 API Key 权威数据源：`Scamalytics`、`ProxyCheck`、`ipapi.is`、`GreyNoise`、`Shodan`（InternetDB）、`RIPEstat`、`IPinfo`、`DB-IP` 与 `IPWHOIS`。
-   - **RIR 注册地 vs GeoIP 共识地与细粒度地理画像**：从官方 RIR WHOIS 数据源（`RIPEstat` 与 `ipapi.is`）提取 IP 段注册国家码，同时统计 5 个 GeoIP 库返回的实际运营国家投票分布（如 `US (5/5)` 或 `HK (4/5), US (1/5)`），并从与共识国家一致的数据源提取**所在城市/州省（`Location`）与 IANA 时区（`Timezone`）**：
-     - 若 RIR 注册国与 GeoIP 多数派共识国一致，判定为 **原生 IP（`native`）**；
-     - 若二者不一致（例如 ARIN 美籍注册段在香港机房宣告广播使用），判定为 **广播 IP（`broadcast`）** 并同时列出注册国与落地国。
+1. **10 源网络身份聚合、RIR 注册局归属与多源地理位置对照表**：
+   - 并发查询 10 个免 API Key 权威数据源：`Scamalytics`、`ProxyCheck`、`ipapi.is`、`GreyNoise`、`Shodan`（InternetDB）、`RIPEstat`、`IPinfo`、`Cloudflare`（`/cdn-cgi/trace`）、`DB-IP` 与 `IPWHOIS`。
+   - **RIR 注册局信息与 5 源独立地理位置子表（`Geolocation`）**：优先从 RIPEstat 的五大 RIR 官方每日分配账本（`rir-stats-country` / `delegated-*-extended-latest`）提取 IP 段顶层注册局与注册国家码（如 `RIPE (DE)`、`ARIN (US)`；在 `whois` 回退解析时自动过滤客户子段 `ASSIGNED PA` / `SUB-ALLOCATED PA` 等自填定位属性，确保反映真实顶层注册局分配）；同时在独立的 **地理位置（`Geolocation`）** 子表中并列展示 5 家独立定位源（`IPinfo`、`Cloudflare`、`IPWHOIS`、`DB-IP`、`ipapi.is`；不含底层复用 `DB-IP` 的 `ProxyCheck`，且对本机直连 `Cloudflare /cdn-cgi/trace` 严格校验回显 `ip=` 与待测地址一致）各自返回的国家码及城市/州省（不做黑盒投票聚合或主观的“原生/广播 IP”判定）。
    - **双 ISP 识别（`ASN type` vs `Company type`）与多源类型对照**：分别解析自治系统运营商类型（`ASN type`）与 IP 段持有机构类型（`Company type`），归一为家庭宽带（`residential`）、机房托管（`hosting`）、企业专线（`business`）、蜂窝移动网络（`mobile`）、教育科研网（`education`）、政府机构（`government`）或 CDN（`cdn`）。当 `ASN type` 与 `Company type` 同为家庭宽带时，自动标注 **`dual ISP`（双 ISP）**，若不同数据源对 `ASN type` 存在分歧亦一并列出。
 
 2. **多源欺诈评分、威胁情报与 7 类风险因子投票**：

@@ -1,5 +1,5 @@
 name: "Detection Inaccuracy / 检测规则误判反馈"
-description: "False positive or outdated rule in ip.media or ip.quality / 流媒体解锁或 IP 信誉与原生广播误判反馈"
+description: "False positive or outdated rule in ip.media or ip.quality / 流媒体解锁或 IP 信誉检测误判反馈"
 title: "[Detection] "
 labels: ["bug"]
 body:
@@ -17,7 +17,7 @@ body:
       label: "Detection Module / 检测模块"
       options:
         - "ip.media — Streaming & AI Unlock (流媒体与 AI 平台解锁检测)"
-        - "ip.quality — IP Reputation, Risk & Native/Broadcast Origin (IP 质量与原生/广播判定)"
+        - "ip.quality — IP Reputation, Risk & Registry Info (IP 质量与注册局信息)"
         - "network.bgp — BGP Prefix, RPKI or AS-Path Topology (BGP 前缀、RPKI 或自治域路径)"
         - "[System] — Virtualization, RAID or Hardware Probe (虚拟化或硬件特征误判)"
     validations:
@@ -27,7 +27,7 @@ body:
     id: target
     attributes:
       label: "Platform, Provider or Field / 具体平台、数据源或指标名称"
-      placeholder: "Netflix / Disney+ / Bahamut / ChatGPT / RIR native vs broadcast / ipinfo"
+      placeholder: "Netflix / Disney+ / Bahamut / ChatGPT / RIR registry / ipinfo"
     validations:
       required: true
 

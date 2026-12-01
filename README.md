@@ -326,7 +326,7 @@ Then it executes up to 16 test items in deterministic registry order:
 | `network` | `network.tcping`<br>TCP latency | Servers with internet | Unprivileged dual-stack TCP handshake RTT, jitter, P95, and packet-loss probing across mainland China's 31 provinces, CN2/9929/CMIN2 premium backbones, and 17 global hubs with 800 ms primary-to-backup failover | [`docs/network.md`](docs/network.md) |
 | `network` | `network.trace`<br>Route tracing | Servers with raw sockets | Traces hop-by-hop ICMP routes (`Hop`, `Address`, `ASN`, `Network`, `Place`, `Latency`) to nearest YouTube/Netflix caches, Chinese carriers, and global backbones with IX tagging | [`docs/network.md`](docs/network.md) |
 | `network` | `network.bgp`<br>BGP paths | Servers with a public IP | Queries global RIS route collectors for your announced prefix, RPKI status, and upstream carriers, providing an unlisted `imageupload.app` SVG topology link in `text` mode, a Mermaid flowchart in Markdown, and standalone SVG markup in JSON | [`docs/network.md`](docs/network.md) |
-| `ip` | `ip.quality`<br>IP reputation | Servers with a public IP | Cross-checks 9 IP databases to show whether your IP is **native** or **broadcast**, datacenter vs residential, fraud/risk indicators, open ports, 25 spam blacklists, and port-25 mail reachability | [`docs/ip.md`](docs/ip.md) |
+| `ip` | `ip.quality`<br>IP reputation | Servers with a public IP | Cross-checks 10 IP intelligence and GeoIP sources to show RIR registry allocation, per-provider geolocation, datacenter vs residential usage, fraud/risk indicators, open ports, 25 spam blacklists, and port-25 mail reachability | [`docs/ip.md`](docs/ip.md) |
 | `ip` | `ip.media`<br>Streaming unlock | Servers with internet | Tests direct IPv4/IPv6 access across 68 streaming and online services in 5 world regions (Netflix, Disney+, YouTube, BBC iPlayer, Bahamut, Abema, etc.) and reports the unlocked region | [`docs/ip.md`](docs/ip.md) |
 | `cpu` | `cpu.bench`<br>CPU benchmarks | All servers *(per-suite checks)* | Runs selectable CPU sub-suites (`--cpu-bench`): default `sysbench`, `7zip`, `unixbench`, `hpl`, `passmark`, and `geekbench`, plus opt-in `x86_64` `ycruncher` and `prime95` torture checks | [`docs/cpu.md`](docs/cpu.md) |
 
@@ -343,7 +343,7 @@ projects and organizations:
   Inspiration and compatible parameters for `disk.fio` mixed random I/O tests and `network.iperf3`
   multi-stream speed tests.
 - **[IPQuality (`xykt/IPQuality`)](https://github.com/xykt/IPQuality)** — Reference for
-  `ip.quality` multi-source IP reputation checks, native vs broadcast origin detection, DNSBL
+  `ip.quality` multi-source IP reputation checks, RIR registry and GeoIP checks, DNSBL
   lookups, and port-25 mail checks.
 - **[RegionRestrictionCheck (`lmc999/RegionRestrictionCheck`)](https://github.com/lmc999/RegionRestrictionCheck)**
   and **[MediaUnlockTest (`HsukqiLee/MediaUnlockTest`)](https://github.com/HsukqiLee/MediaUnlockTest)** —

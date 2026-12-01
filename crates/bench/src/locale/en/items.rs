@@ -1219,7 +1219,7 @@ impl MediaWords for English {
 
 impl IpWords for English {
     fn ip_method(&self, choice: &IpChoice) -> String {
-        let mut parts = vec!["9 intelligence sources"];
+        let mut parts = vec!["10 intelligence sources"];
         if choice.dnsbl {
             parts.push("DNSBLs");
         }
@@ -1245,6 +1245,7 @@ impl IpWords for English {
     fn ip_table(&self, table: IpTable) -> &'static str {
         match table {
             IpTable::Summary => "Summary",
+            IpTable::Geolocation => "Geolocation",
             IpTable::Scores => "Risk scores",
             IpTable::Factors => "Risk factors",
             IpTable::BlacklistsAndMail => "Blacklists & mail (port 25)",
@@ -1254,7 +1255,7 @@ impl IpWords for English {
     fn ip_headers(&self, table: IpTable) -> [&'static str; 3] {
         let first = match table {
             IpTable::Summary => "Field",
-            IpTable::Scores => "Source",
+            IpTable::Geolocation | IpTable::Scores => "Source",
             IpTable::Factors => "Factor",
             IpTable::BlacklistsAndMail => "Check",
         };
@@ -1268,21 +1269,9 @@ impl IpWords for English {
             IpField::Asn => "ASN",
             IpField::Organization => "Organization",
             IpField::Registry => "Registry",
-            IpField::Origin => "Origin",
-            IpField::Location => "Location",
-            IpField::Timezone => "Timezone",
             IpField::AsnType => "ASN type",
             IpField::CompanyType => "Company type",
-            IpField::GeoIp => "GeoIP",
         }
-    }
-
-    fn ip_native(&self, country: &str) -> String {
-        format!("native ({country})")
-    }
-
-    fn ip_broadcast(&self, registered: &str, located: &str) -> String {
-        format!("broadcast ({registered} -> {located})")
     }
 
     fn ip_usage(&self, code: &str) -> &'static str {

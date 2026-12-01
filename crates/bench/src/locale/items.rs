@@ -649,25 +649,19 @@ pub enum IpField {
     Organization,
     /// Regional Internet Registry and registration country.
     Registry,
-    /// Native vs broadcast origin.
-    Origin,
-    /// Operational city and region/state.
-    Location,
-    /// Operational IANA timezone.
-    Timezone,
     /// Autonomous System / network operator usage classification.
     AsnType,
     /// IP block owner / company usage classification (with dual-ISP tag when applicable).
     CompanyType,
-    /// Operational GeoIP consensus.
-    GeoIp,
 }
 
 /// Subtable headings in `[IP reputation]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IpTable {
-    /// Identity and origin summary.
+    /// Identity and registration summary.
     Summary,
+    /// Per-source GeoIP country and locality observations.
+    Geolocation,
     /// Per-source risk scores and reconnaissance telemetry.
     Scores,
     /// Aggregated risk factors.
@@ -688,10 +682,6 @@ pub trait IpWords {
     fn ip_headers(&self, table: IpTable) -> [&'static str; 3];
     /// Label of a row in the summary subtable.
     fn ip_field(&self, field: IpField) -> &'static str;
-    /// Native origin cell (`native (SG)`).
-    fn ip_native(&self, country: &str) -> String;
-    /// Broadcast origin cell (`broadcast (US -> SG)`).
-    fn ip_broadcast(&self, registered: &str, located: &str) -> String;
     /// Usage classification word.
     fn ip_usage(&self, code: &str) -> &'static str;
     /// Dual-ISP cell (`residential (dual ISP)`).

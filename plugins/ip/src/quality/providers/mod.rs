@@ -1,6 +1,7 @@
 //! Individual IP intelligence and risk-scoring provider modules (one file per provider),
 //! orchestrated concurrently for each public IP family.
 
+pub mod cloudflare;
 pub mod dbip;
 pub mod greynoise;
 pub mod ipapi;
@@ -48,8 +49,8 @@ pub struct Provider {
     pub probe: ProbeFn,
 }
 
-/// All nine unauthenticated direct intelligence providers in report order.
-pub const ALL: [Provider; 9] = [
+/// All ten unauthenticated direct intelligence and GeoIP providers in report order.
+pub const ALL: [Provider; 10] = [
     scamalytics::SPEC,
     proxycheck::SPEC,
     ipapi::SPEC,
@@ -57,6 +58,7 @@ pub const ALL: [Provider; 9] = [
     shodan::SPEC,
     ripestat::SPEC,
     ipinfo::SPEC,
+    cloudflare::SPEC,
     dbip::SPEC,
     ipwhois::SPEC,
 ];

@@ -1,5 +1,5 @@
 //! IP reputation's part of the report (`[IP]`): default IP and PTR masking versus `--show-ip`,
-//! native and broadcast origin, risk scores, risk factors, DNSBLs, port-25 mail, both `ip.quality`
+//! RIR registry, risk scores, risk factors, DNSBLs, port-25 mail, both `ip.quality`
 //! and `ip.media` sharing `[IP]`, and every failure/skip reason.
 
 use std::time::Duration;
@@ -20,11 +20,11 @@ use plugin_ip::quality::DnsblSummary;
 use plugin_ip::quality::FactorSummary;
 use plugin_ip::quality::Failure;
 use plugin_ip::quality::FamilyReport;
-use plugin_ip::quality::GeoVote;
+use plugin_ip::quality::GeoIssue;
+use plugin_ip::quality::GeoSource;
 use plugin_ip::quality::GreyNoiseClass;
 use plugin_ip::quality::MailCheck;
 use plugin_ip::quality::MailStatus;
-use plugin_ip::quality::Origin;
 use plugin_ip::quality::Output;
 use plugin_ip::quality::RiskFactor;
 use plugin_ip::quality::RiskLevel;
@@ -108,18 +108,48 @@ fn sample_output() -> Output {
         hostname: Some("host-198-51-100-10.example.net".to_owned()),
         rir: Some("APNIC".to_owned()),
         registered_country: Some("SG".to_owned()),
-        geo_country: Some("SG".to_owned()),
-        geo_votes: vec![GeoVote {
-            country: "SG".to_owned(),
-            count: 5,
-        }],
-        geo_total: 5,
-        origin: Origin::Native {
-            country: "SG".to_owned(),
-        },
-        city: Some("Singapore".to_owned()),
-        region: Some("Singapore".to_owned()),
-        timezone: Some("Asia/Singapore".to_owned()),
+        geolocation: vec![
+            GeoSource {
+                source: "IPinfo",
+                country: Some("SG".to_owned()),
+                city: Some("Singapore".to_owned()),
+                region: Some("Singapore".to_owned()),
+                timezone: Some("Asia/Singapore".to_owned()),
+                issue: None,
+            },
+            GeoSource {
+                source: "Cloudflare",
+                country: Some("SG".to_owned()),
+                city: None,
+                region: None,
+                timezone: None,
+                issue: None,
+            },
+            GeoSource {
+                source: "IPWHOIS",
+                country: Some("SG".to_owned()),
+                city: Some("Singapore".to_owned()),
+                region: None,
+                timezone: Some("Asia/Singapore".to_owned()),
+                issue: None,
+            },
+            GeoSource {
+                source: "DB-IP",
+                country: Some("SG".to_owned()),
+                city: Some("Singapore".to_owned()),
+                region: None,
+                timezone: None,
+                issue: None,
+            },
+            GeoSource {
+                source: "ipapi.is",
+                country: Some("SG".to_owned()),
+                city: Some("Singapore".to_owned()),
+                region: Some("Singapore".to_owned()),
+                timezone: Some("Asia/Singapore".to_owned()),
+                issue: None,
+            },
+        ],
         usage: Some(UsageType::Residential),
         asn_usage: Some(UsageType::Residential),
         company_usage: Some(UsageType::Residential),
@@ -198,25 +228,48 @@ fn sample_output() -> Output {
         hostname: None,
         rir: Some("ARIN".to_owned()),
         registered_country: Some("US".to_owned()),
-        geo_country: Some("SG".to_owned()),
-        geo_votes: vec![
-            GeoVote {
-                country: "SG".to_owned(),
-                count: 4,
+        geolocation: vec![
+            GeoSource {
+                source: "IPinfo",
+                country: Some("SG".to_owned()),
+                city: Some("Singapore".to_owned()),
+                region: Some("Central".to_owned()),
+                timezone: Some("Asia/Singapore".to_owned()),
+                issue: None,
             },
-            GeoVote {
-                country: "US".to_owned(),
-                count: 1,
+            GeoSource {
+                source: "Cloudflare",
+                country: Some("SG".to_owned()),
+                city: None,
+                region: None,
+                timezone: None,
+                issue: None,
+            },
+            GeoSource {
+                source: "IPWHOIS",
+                country: Some("SG".to_owned()),
+                city: Some("Singapore".to_owned()),
+                region: None,
+                timezone: Some("Asia/Singapore".to_owned()),
+                issue: None,
+            },
+            GeoSource {
+                source: "DB-IP",
+                country: None,
+                city: None,
+                region: None,
+                timezone: None,
+                issue: Some(GeoIssue::Unexpected),
+            },
+            GeoSource {
+                source: "ipapi.is",
+                country: Some("US".to_owned()),
+                city: Some("Ashburn".to_owned()),
+                region: Some("Virginia".to_owned()),
+                timezone: Some("America/New_York".to_owned()),
+                issue: None,
             },
         ],
-        geo_total: 5,
-        origin: Origin::Broadcast {
-            registered: "US".to_owned(),
-            located: "SG".to_owned(),
-        },
-        city: Some("Singapore".to_owned()),
-        region: Some("Central".to_owned()),
-        timezone: Some("Asia/Singapore".to_owned()),
         usage: Some(UsageType::Hosting),
         asn_usage: Some(UsageType::Residential),
         company_usage: Some(UsageType::Hosting),
@@ -297,8 +350,8 @@ fn report_masks_addresses_and_hides_ptr_by_default_and_shows_them_with_show_ip()
         !masked.contains("host-198-51-100-10.example.net"),
         "PTR hostname must stay hidden unless --show-ip is given"
     );
-    assert!(masked.contains("native (SG)"));
-    assert!(masked.contains("broadcast (US -> SG)"));
+    assert!(masked.contains("APNIC (SG)"));
+    assert!(masked.contains("ARIN (US)"));
     assert!(masked.contains("listed (1/9: DroneBL)"));
     assert!(masked.contains("rejected (554)"));
     assert!(masked.contains("DB-IP over IPv6: HTTP 502"));
