@@ -222,7 +222,8 @@ pub const NEXTTRACE: ToolSpec = ToolSpec {
     ],
 };
 
-/// PassMark PerformanceTest Linux 11.0 Build 1004, downloaded directly from PassMark Software.
+/// PassMark PerformanceTest Linux 11.0 Build 1004, downloaded directly from PassMark Software's
+/// versioned `_V11.zip` archives (PassMark retired the unversioned paths when V12 shipped).
 pub const PASSMARK: ToolSpec = ToolSpec {
     name: "passmark",
     version: "11.0.1004",
@@ -235,13 +236,13 @@ pub const PASSMARK: ToolSpec = ToolSpec {
     assets: &[
         ToolAsset {
             arch: "x86_64",
-            url: "https://www.passmark.com/downloads/PerformanceTest_Linux_x86-64.zip",
+            url: "https://www.passmark.com/downloads/PerformanceTest_Linux_x86-64_V11.zip",
             sha256: "dab991f957373a5cfaa1e1b212a882bbb4d0fb85abaa22fc7694e8bd9dc070ad",
             size: 5_646_190,
         },
         ToolAsset {
             arch: "aarch64",
-            url: "https://www.passmark.com/downloads/PerformanceTest_Linux_ARM64.zip",
+            url: "https://www.passmark.com/downloads/PerformanceTest_Linux_ARM64_V11.zip",
             sha256: "968d247170df1a060e798ce0e9c033c83c8e018fafbd2930d4db666c7d435021",
             size: 2_588_994,
         },
