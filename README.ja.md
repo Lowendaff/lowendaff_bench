@@ -14,6 +14,8 @@
 
 補足：GitHub リポジトリおよびルートディレクトリ名は `lowendaff_bench` であり、配布される Linux 単一実行ファイル名は `lowendaff-bench`（ワークスペースの `bench` クレートからビルド）です。
 
+**公開ベンチマークアーカイブ：** 本ツールによる実機検証レポートとプロバイダ横断比較表は [LowEndAFF VPS ベンチマーク](https://lowendaff.com/en/vps/)、[専用サーバーベンチマーク](https://lowendaff.com/en/dedicated/)、および [テスト手法と判定基準](https://lowendaff.com/en/methodology/) で公開しています。
+
 ## 目次
 
 - [セキュリティ](#セキュリティ)
@@ -27,6 +29,7 @@
   - [オプション一覧](#オプション一覧)
   - [指定可能な値](#指定可能な値)
 - [テスト項目一覧](#テスト項目一覧)
+- [公開ベンチマークアーカイブ](#公開ベンチマークアーカイブ)
 - [メンテナー](#メンテナー)
 - [謝辞](#謝辞)
 - [コントリビューション](#コントリビューション)
@@ -203,7 +206,7 @@ sudo ./lowendaff-bench --all --socks5-proxy socks5h://127.0.0.1:1080 --download-
 | | `ip` | IP テスト 2 項目：`ip.quality`、`ip.media` |
 | `--only` / `--skip` *（個別 ID）* | `disk.health`, `memory.sysbench`, `memory.stream`, `memory.latency`, `memory.numa`, `disk.fio`, `network.iperf3`, `network.taier`, `network.cloudflare`, `network.inetspeed`, `network.tcping`, `network.trace`, `network.bgp`, `ip.quality`, `ip.media`, `cpu.bench` | 個別のテスト項目をピンポイントで選択・除外します |
 | `-f, --format` | `text` | ターミナルで読みやすい整形済みテキスト表 |
-| | `markdown` *（または `md`）* | `lowendaff.com` 互換の GitHub 形式 Markdown（2 列属性表・引用ブロック・文脈に応じたエスケープ、および BGP トポロジーと VM `%si`/`%st` の Mermaid 図） |
+| | `markdown` *（または `md`）* | [`lowendaff.com`](https://lowendaff.com/en/) 互換の GitHub 形式 Markdown（2 列属性表・引用ブロック・文脈に応じたエスケープ、および BGP トポロジーと VM `%si`/`%st` の Mermaid 図） |
 | | `json` | スクリプトでの自動集計や保存に便利な JSON 形式（常に英語で出力） |
 | `--lang` | `en`, `zh-cn` *（別名 `zh-hans`）*, `zh-tw` *（別名 `zh-hant`, `zh-hk`）*, `ja` | 英語（既定）、簡体字中国語、繁体字中国語、日本語から表示・レポート言語を選択します |
 | `--cpu-bench` | `sysbench` | 1 スレッドおよび全スレッドでの 20 秒間素数計算 *（既定）* |
@@ -263,6 +266,15 @@ sudo ./lowendaff-bench --all --socks5-proxy socks5h://127.0.0.1:1080 --download-
 | `ip` | `ip.quality`<br>IP 品質・リスク診断 | グローバル IP 保有機 | 10 の評価・位置情報ソースを照合し、RIR レジストリ情報、ソース別 GeoIP 結果、データセンター / 家庭用回線の区分、不正リスク、公開ポート、25 種のブラックリスト、25 番メールポートの疎通を診断します | [`docs/ip.md`](docs/ip.md) |
 | `ip` | `ip.media`<br>動画配信サービス判定 | 通信可能な環境 | 世界 5 地域・計 68 の動画配信・オンラインサービス（Netflix、Disney+、YouTube、Abema、U-NEXT、TVer など）にどこまで対応しているかと判定地域を表示します | [`docs/ip.md`](docs/ip.md) |
 | `cpu` | `cpu.bench`<br>CPU 統合ベンチマーク | 全サーバー *（スイート別判定）* | 8 種の選択式 CPU サブスイート（`--cpu-bench`）を実行：既定の `sysbench`・`7zip`・`unixbench`・`hpl`・`passmark`・`geekbench` に加え、`x86_64` 向けの `ycruncher` や `prime95` 負荷テストにも対応します | [`docs/cpu.md`](docs/cpu.md) |
+
+## 公開ベンチマークアーカイブ
+
+`lowendaff-bench` で測定された実機検証レポートとプロバイダ横断比較表は [LowEndAFF](https://lowendaff.com/en/)（英語・中国語）で公開されています。
+
+- **[VPS ベンチマークアーカイブ](https://lowendaff.com/en/vps/)** — KVM・クラウド VPS のプロバイダ横断比較表（`sysbench`、CPU スティール `%st`、`fio` 4K 混合 IOPS、RIR IP 登録区分、回線経路）と個別レポート。
+- **[専用サーバーアーカイブ](https://lowendaff.com/en/dedicated/)** — SMBIOS メモリスロット構成、EDAC ECC エラー集計、`smartctl` ディスク摩耗診断を含むベアメタル検証レポート。
+- **[テスト手法と判定基準](https://lowendaff.com/en/methodology/)** — 測定オプション、CPU スティール閾値、RIR ネイティブ IP と家庭用回線（Residential IP）の検証基準。
+- **テーマ別比較一覧** — [RIR 検証済みネイティブ IP VPS](https://lowendaff.com/en/native-ip-vps/)、[Residential IP VPS](https://lowendaff.com/en/residential-ip-vps/)、[プレミアム回線 VPS](https://lowendaff.com/en/premium-network-vps/)。
 
 ## メンテナー
 

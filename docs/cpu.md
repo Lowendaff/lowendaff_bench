@@ -91,7 +91,7 @@ CPU 章节由统一插件 **`cpu.bench`** 驱动，按固定顺序调度 **8 项
 | 属性 | 说明 |
 |---|---|
 | 子套件代码 | `passmark`（默认启用） |
-| 依赖工具 | 官方 `PassMark PerformanceTest Linux 11.0 Build 1004` + 仓库构建的 `passmark-libs 1.0` 运行库补丁包（`x86_64` / `aarch64`） |
+| 依赖工具 | 官方 `PassMark PerformanceTest Linux 11.0 Build 1006` + 仓库构建的 `passmark-libs 1.0` 运行库补丁包（`x86_64` / `aarch64`） |
 | 环境要求 | `glibc >= 2.28`（无需外网上传即可在本地生成完整评分） |
 
 1. **自带运行库免装依赖**：上游 PassMark Linux 二进制动态依赖旧版 `libncurses.so.5`、`xterm` 终端描述与 `libcurl.so.4`，在 Debian 12/13、Ubuntu 24.04 等新发行版上直接运行会缺库报错。`lowendaff-bench` 通过独立构建的 `passmark-libs` 在私有目录提供兼容库与 `TERMINFO` 环境变量，实现零宿主机污染开箱即跑。

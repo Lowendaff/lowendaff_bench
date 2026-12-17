@@ -20,6 +20,11 @@ CLI with aligned text, GitHub-Flavored Markdown, and JSON reports.
 The GitHub repository and root folder are named `lowendaff_bench`, while the standalone Linux
 binary is named `lowendaff-bench` and built from the `bench` workspace orchestrator crate.
 
+**Live benchmark archive:** Browse published server reviews and cross-provider comparison tables at
+[LowEndAFF VPS Benchmarks](https://lowendaff.com/en/vps/),
+[Dedicated Server Benchmarks](https://lowendaff.com/en/dedicated/), and
+[Testing Methodology](https://lowendaff.com/en/methodology/).
+
 ## Table of Contents
 
 - [Security](#security)
@@ -33,6 +38,7 @@ binary is named `lowendaff-bench` and built from the `bench` workspace orchestra
   - [Options](#options)
   - [Allowed Values](#allowed-values)
 - [Test Suite](#test-suite)
+- [Live Benchmark Archive](#live-benchmark-archive)
 - [Maintainers](#maintainers)
 - [Acknowledgements](#acknowledgements)
 - [Contributing](#contributing)
@@ -261,7 +267,7 @@ sudo ./lowendaff-bench --all --socks5-proxy socks5h://127.0.0.1:1080 --download-
 | | `ip` | Both IP tests: `ip.quality`, `ip.media` |
 | `--only` / `--skip` *(single items)* | `disk.health`, `memory.sysbench`, `memory.stream`, `memory.latency`, `memory.numa`, `disk.fio`, `network.iperf3`, `network.taier`, `network.cloudflare`, `network.inetspeed`, `network.tcping`, `network.trace`, `network.bgp`, `ip.quality`, `ip.media`, `cpu.bench` | Include or exclude any individual test item |
 | `-f, --format` | `text` | Aligned plain-text tables formatted for terminal viewing |
-| | `markdown` *(or `md`)* | `lowendaff.com`-compatible GitHub-Flavored Markdown (`Item \| Value` tables, blockquotes, context-aware escaping, and Mermaid BGP / VM CPU diagrams) |
+| | `markdown` *(or `md`)* | [`lowendaff.com`](https://lowendaff.com/en/)-compatible GitHub-Flavored Markdown (`Item \| Value` tables, blockquotes, context-aware escaping, and Mermaid BGP / VM CPU diagrams) |
 | | `json` | Structured JSON output for scripts, dashboards, or automated archiving |
 | `--lang` | `en`, `zh-cn` *(or `zh-hans`)*, `zh-tw` *(or `zh-hant`, `zh-hk`)*, `ja` | Select English (default; `LC_*` / `LANG` env vars are ignored), Simplified Chinese, Traditional Chinese, or Japanese for the TUI, CLI messages, and `text`/`markdown` reports (`json` output stays English) |
 | `--cpu-bench` | `sysbench` | 20-second prime sieve on 1 thread and all threads *(default)* |
@@ -329,6 +335,23 @@ Then it executes up to 16 test items in deterministic registry order:
 | `ip` | `ip.quality`<br>IP reputation | Servers with a public IP | Cross-checks 10 IP intelligence and GeoIP sources to show RIR registry allocation, per-provider geolocation, datacenter vs residential usage, fraud/risk indicators, open ports, 25 spam blacklists, and port-25 mail reachability | [`docs/ip.md`](docs/ip.md) |
 | `ip` | `ip.media`<br>Streaming unlock | Servers with internet | Tests direct IPv4/IPv6 access across 68 streaming and online services in 5 world regions (Netflix, Disney+, YouTube, BBC iPlayer, Bahamut, Abema, etc.) and reports the unlocked region | [`docs/ip.md`](docs/ip.md) |
 | `cpu` | `cpu.bench`<br>CPU benchmarks | All servers *(per-suite checks)* | Runs selectable CPU sub-suites (`--cpu-bench`): default `sysbench`, `7zip`, `unixbench`, `hpl`, `passmark`, and `geekbench`, plus opt-in `x86_64` `ycruncher` and `prime95` torture checks | [`docs/cpu.md`](docs/cpu.md) |
+
+## Live Benchmark Archive
+
+Real-world server reports generated with `lowendaff-bench` are published and indexed on
+[LowEndAFF](https://lowendaff.com/en/):
+
+- **[VPS Benchmark Archive](https://lowendaff.com/en/vps/)** — Cross-provider KVM and cloud VPS
+  comparison table (`sysbench`, CPU steal `%st`, `fio` 4K mixed IOPS, RIR IP provenance, and
+  carrier return routes) plus full host reports.
+- **[Dedicated Server Archive](https://lowendaff.com/en/dedicated/)** — Bare-metal server reviews
+  with SMBIOS memory channel layouts, EDAC ECC counters, and `smartctl` disk wear audits.
+- **[Testing Methodology](https://lowendaff.com/en/methodology/)** — Command flags, measurement
+  formulas, CPU steal thresholds, and RIR vs. residential IP verification criteria.
+- **Specialized comparison hubs** —
+  [RIR-Verified Native IP VPS](https://lowendaff.com/en/native-ip-vps/),
+  [Residential IP VPS](https://lowendaff.com/en/residential-ip-vps/), and
+  [Premium Network VPS](https://lowendaff.com/en/premium-network-vps/).
 
 ## Maintainers
 
