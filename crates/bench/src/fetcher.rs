@@ -500,7 +500,14 @@ fn timeouts(builder: ClientBuilder) -> ClientBuilder {
         .read_timeout(Duration::from_secs(30))
 }
 
-/// Cached rustls client configuration with bundled Mozilla roots and the `ring` crypto provider.
+/// Cached rustls client configuration with bundled Mozilla roots and the `ring` crypto provider
+/// (`ring` builds cleanly into static `musl` binaries with `musl-gcc` alone, without `aws-lc-rs`
+/// CMake/NASM build dependencies).
+#[expect(
+    deprecated,
+    reason = "ring builds static musl binaries without CMake/NASM; rustls 0.23.48+ marks it \
+              deprecated only for lacking post-quantum key exchange"
+)]
 fn shared_tls_config() -> Result<ClientConfig, String> {
     use std::sync::OnceLock;
 
