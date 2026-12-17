@@ -14,6 +14,8 @@
 
 说明：GitHub 仓库与根目录名称为 `lowendaff_bench`，发布的 Linux 独立可执行文件名称为 `lowendaff-bench`（由工作区主控包 `bench` 构建）。
 
+**在线实测档案库：** 基于本工具产出的真实主机测评与跨商家横评总表发布于 [LowEndAFF VPS 实测库](https://lowendaff.com/vps/)、[独立服务器实测库](https://lowendaff.com/dedicated/) 与 [服务器实测方法与验机口径](https://lowendaff.com/methodology/)。
+
 ## 内容列表
 
 - [安全](#安全)
@@ -27,6 +29,7 @@
   - [命令行参数](#命令行参数)
   - [可选值参考](#可选值参考)
 - [检测项目一览](#检测项目一览)
+- [实测档案库](#实测档案库)
 - [主要维护人员](#主要维护人员)
 - [致谢](#致谢)
 - [参与贡献方式](#参与贡献方式)
@@ -203,7 +206,7 @@ sudo ./lowendaff-bench --all --socks5-proxy socks5h://127.0.0.1:1080 --download-
 | | `ip` | 包含全部 2 项 IP 测试：`ip.quality`、`ip.media` |
 | `--only` / `--skip` *（按单项）* | `disk.health`、`memory.sysbench`、`memory.stream`、`memory.latency`、`memory.numa`、`disk.fio`、`network.iperf3`、`network.taier`、`network.cloudflare`、`network.inetspeed`、`network.tcping`、`network.trace`、`network.bgp`、`ip.quality`、`ip.media`、`cpu.bench` | 精确指定某一个测试项目（无论怎么填，都会按固定的合理顺序依次执行） |
 | `-f, --format` | `text` | 适合直接在 SSH 终端阅读的对齐纯文本表格 |
-| | `markdown` *（或 `md`）* | 对齐 `lowendaff.com` 测评规范的 GitHub 风格 Markdown（双列属性表、引用块、上下文感知转义，以及 BGP 拓扑与虚拟机 `%si`/`%st` 的 Mermaid 图表） |
+| | `markdown` *（或 `md`）* | 对齐 [`lowendaff.com`](https://lowendaff.com/) 测评规范的 GitHub 风格 Markdown（双列属性表、引用块、上下文感知转义，以及 BGP 拓扑与虚拟机 `%si`/`%st` 的 Mermaid 图表） |
 | | `json` | 结构化 JSON 数据，适合自动化汇总、监控脚本或二次开发读取（始终固定英文输出） |
 | `--lang` | `en`、`zh-cn` *（别名 `zh-hans`）*、`zh-tw` *（别名 `zh-hant`、`zh-hk`）*、`ja` | 选择英文（默认）、简体中文、繁体中文或日文界面与报告语言 |
 | `--cpu-bench` | `sysbench` | 单线程与满线程 20 秒素数筛查运算 *（默认启用）* |
@@ -263,6 +266,15 @@ sudo ./lowendaff-bench --all --socks5-proxy socks5h://127.0.0.1:1080 --download-
 | `ip` | `ip.quality`<br>IP 质量与纯净度 | 有公网 IP 的机器 | 汇总 10 家风控与定位数据源结果，展示 RIR 注册局归属、各数据源地理位置对照、机房或家宽用途、欺诈风险高低、历史暴露端口、25 个黑名单命中情况及 25 邮件端口连通性 | [`docs/ip.md`](docs/ip.md) |
 | `ip` | `ip.media`<br>流媒体解锁检测 | 所有联网机器 | 实测全球五大区域共 68 个流媒体与在线平台（Netflix、Disney+、YouTube、B站港澳台、巴哈姆特、Abema 等）能否正常解锁及识别到的所在地区 | [`docs/ip.md`](docs/ip.md) |
 | `cpu` | `cpu.bench`<br>CPU 综合基准与压测 | 所有服务器 *（按子项适配）* | 统一调度 8 项可选 CPU 子套件（`--cpu-bench`）：默认运行 `sysbench`、`7zip`、`unixbench`、`hpl`、`passmark` 与 `geekbench`，并支持按需开启 `ycruncher` 圆周率竞速与 `prime95` 烤机稳定性压测 | [`docs/cpu.md`](docs/cpu.md) |
+
+## 实测档案库
+
+使用 `lowendaff-bench` 统一采集的全球服务器实测报告与跨商家对比总表持续归档于 [LowEndAFF](https://lowendaff.com/)：
+
+- **[VPS 实测档案库](https://lowendaff.com/vps/)** — 汇总跨商家 KVM 与云主机实测横评总表（`sysbench`、`%st` 宿主机争抢、`fio` 4K 随机读写 IOPS、RIR 归属与三网回程路由）及单机完整报告。
+- **[独立服务器实测库](https://lowendaff.com/dedicated/)** — 物理裸机测评档案，涵盖 SMBIOS 内存通道插槽、EDAC ECC 计数与 `smartctl` 硬盘通电磨损验机明细。
+- **[服务器实测方法与验机口径](https://lowendaff.com/methodology/)** — 统一披露固定测试参数、CPU 争抢阈值、RIR 原生 IP 与家宽 IP 人工核验标准。
+- **专项对比汇总** — [原生 IP VPS](https://lowendaff.com/native-ip-vps/)、[家宽 IP VPS](https://lowendaff.com/residential-ip-vps/) 与 [精品网回程 VPS（CN2 GIA / 9929 / CMIN2）](https://lowendaff.com/premium-network-vps/)。
 
 ## 主要维护人员
 
