@@ -1620,7 +1620,7 @@ fn the_list_keeps_each_group_together_in_the_reports_order() {
         cpu,
         [concat!(
             "  cpu.bench  CPU benchmark (tools: sysbench 1.0.20, 7zip 26.06, unixbench 6.0.1, ",
-            "hpl 2.3, passmark 11.0.1004, passmark-libs 1.0, ycruncher 0.8.7.9547, ",
+            "hpl 2.3, passmark 11.0.1006, passmark-libs 1.0, ycruncher 0.8.7.9547, ",
             "prime95 30.19b20, geekbench 7.1.0)"
         )],
         "the reporter names the plugins"
