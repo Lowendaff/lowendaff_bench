@@ -361,6 +361,33 @@ fn global_platform_modules_distinguish_full_originals_regions_and_restrictions()
         "contact api-services-support@amazon.com",
     );
     assert_eq!(prime_video::parse(&pv_captcha), Verdict::BlockedWaf);
+    assert_eq!(
+        prime_video::parse(&response(
+            200,
+            "https://www.amazon.co.jp/gp/video/storefront",
+            &[],
+            "<div class=\"dv-web\"></div>"
+        )),
+        Verdict::yes_in("JP")
+    );
+    assert_eq!(
+        prime_video::parse(&response(
+            200,
+            "https://www.amazon.co.uk/gp/video/storefront",
+            &[],
+            "<div class=\"dv-web\"></div>"
+        )),
+        Verdict::yes_in("UK")
+    );
+    assert_eq!(
+        prime_video::parse(&response(
+            200,
+            "https://www.amazon.attacker.example/gp/video/storefront",
+            &[],
+            "<div class=\"dv-web\"></div>"
+        )),
+        Verdict::Unexpected("missing currentTerritory".to_owned())
+    );
 
     let atv_hk = response(200, "https://gspe1-ssl.ls.apple.com/pep/gcc", &[], "HK\n");
     assert_eq!(apple_tv::parse(&atv_hk), Verdict::yes_in("HK"));
@@ -398,6 +425,20 @@ fn global_platform_modules_distinguish_full_originals_regions_and_restrictions()
             "https://www.tiktok.com/explore",
             &[],
             "<html></html>"
+        )),
+        Verdict::Unexpected("missing TikTok region".to_owned())
+    );
+    let tt_utf8_boundary = format!(
+        "<html>\"webapp.app-context\":{{\"broken\":\"{}{}",
+        "x".repeat(498),
+        "\u{1f600}".repeat(4)
+    );
+    assert_eq!(
+        tiktok::parse(&response(
+            200,
+            "https://www.tiktok.com/",
+            &[],
+            &tt_utf8_boundary
         )),
         Verdict::Unexpected("missing TikTok region".to_owned())
     );
@@ -1556,6 +1597,26 @@ fn ai_web_and_iqiyi_modules_distinguish_client_scopes_captchas_and_edit_blocks()
         chatgpt::parse(Some(&gpt_trace_hk), Some(&gpt_web_waf), Some(&gpt_web_waf)),
         Verdict::no()
     );
+    let gpt_ios_403 = response(
+        403,
+        "https://ios.chat.openai.com/public-api/mobile/server_status/v1",
+        &[],
+        "Forbidden",
+    );
+    assert_eq!(
+        chatgpt::parse(Some(&gpt_trace_hk), Some(&gpt_web_ok), Some(&gpt_ios_403)),
+        Verdict::no()
+    );
+    let gpt_trace_ru = response(
+        200,
+        "https://chatgpt.com/cdn-cgi/trace",
+        &[],
+        "fl=1\nloc=RU\n",
+    );
+    assert_eq!(
+        chatgpt::parse(Some(&gpt_trace_ru), Some(&gpt_web_ok), Some(&gpt_ios_403)),
+        Verdict::no()
+    );
 
     // Claude, Gemini, Grok, and Meta AI.
     let cl_trace_us = response(200, "https://claude.ai/cdn-cgi/trace", &[], "loc=US\n");
@@ -1666,6 +1727,27 @@ fn ai_web_and_iqiyi_modules_distinguish_client_scopes_captchas_and_edit_blocks()
         Verdict::No {
             restriction: Some(Restriction::Captcha)
         }
+    );
+    assert_eq!(
+        google_search::parse(&response(
+            302,
+            "https://www.google.com/search?q=wikipedia&hl=en",
+            &[(
+                "location",
+                "https://consent.google.com/m?continue=https://www.google.com/search?q%3Dwikipedia"
+            )],
+            ""
+        )),
+        Verdict::yes()
+    );
+    assert_eq!(
+        google_search::parse(&response(
+            302,
+            "https://www.google.com/search?q=wikipedia&hl=en",
+            &[("location", "https://evil.example/?x=consent.google.com")],
+            ""
+        )),
+        Verdict::Unexpected("HTTP 302".to_owned())
     );
 
     assert_eq!(

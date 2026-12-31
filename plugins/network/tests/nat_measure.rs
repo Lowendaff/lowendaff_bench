@@ -170,6 +170,21 @@ fn classify_covers_open_internet_firewall_cone_variants_and_symmetric_nat() {
 fn server_entry_and_rfc5780_pair_validation_reject_private_and_single_ip_servers() {
     assert_eq!(Nat::DESCRIPTOR.id, "network.nat");
     assert_eq!(Nat::DESCRIPTOR.requires.net, Net::Ipv4);
+    assert_eq!(
+        nat::DEFAULT_SERVERS,
+        [
+            "stun.1und1.de:3478",
+            "stunserver2025.stunprotocol.org:3478",
+            "stun.hoiio.com:3478",
+            "stun.mixvoip.com:3478",
+        ]
+    );
+    for raw in nat::DEFAULT_SERVERS {
+        assert!(
+            nat::parse::parse_server_entry(raw, nat::DEFAULT_STUN_PORT).is_ok(),
+            "built-in STUN server {raw} must validate"
+        );
+    }
 
     let loopback = nat::parse::parse_server_entry("127.0.0.1:18088", 3478).expect("loopback ok");
     assert!(loopback.allow_local);
@@ -206,11 +221,19 @@ fn server_entry_and_rfc5780_pair_validation_reject_private_and_single_ip_servers
         ..sample_raw()
     };
     assert!(!nat::parse::is_valid_rfc5780_pair(&private_other, false));
+
+    // Behind-NAT probe whose secondary STUN IP failed both Mapping Tests II and III is rejected.
+    let dead_other = NatStunRaw {
+        mapped_test2: None,
+        mapped_test3: None,
+        ..sample_raw()
+    };
+    assert!(!nat::parse::is_valid_rfc5780_pair(&dead_other, false));
 }
 
 struct ScriptedNatNet {
     calls: Mutex<Vec<String>>,
-    outcomes: Mutex<Vec<NatStunOutcome>>,
+    outcomes: Mutex<Vec<Result<NatStunOutcome, NetError>>>,
 }
 
 impl NetClient for ScriptedNatNet {
@@ -241,7 +264,7 @@ impl NetClient for ScriptedNatNet {
         let host = format!("{}:{}", spec.host, spec.port);
         self.calls.lock().expect("calls mutex").push(host);
         let outcome = self.outcomes.lock().expect("outcomes mutex").remove(0);
-        Box::pin(async move { Ok(outcome) })
+        Box::pin(async move { outcome })
     }
 }
 
@@ -275,11 +298,17 @@ fn make_ctx(host: HostProfile, net: Arc<dyn NetClient>) -> Context<Output> {
 
 #[tokio::test]
 async fn falls_back_past_single_ip_stun_server_and_reports_udp_blocked_when_all_time_out() {
+    let dead_secondary = NatStunRaw {
+        mapped_test2: None,
+        mapped_test3: None,
+        ..sample_raw()
+    };
     let net = Arc::new(ScriptedNatNet {
         calls: Mutex::new(Vec::new()),
         outcomes: Mutex::new(vec![
-            NatStunOutcome::UnsupportedServer,
-            NatStunOutcome::Probed(sample_raw()),
+            Ok(NatStunOutcome::UnsupportedServer),
+            Ok(NatStunOutcome::Probed(dead_secondary)),
+            Ok(NatStunOutcome::Probed(sample_raw())),
         ]),
     });
     let ctx = make_ctx(ipv4_host(), net.clone());
@@ -287,26 +316,30 @@ async fn falls_back_past_single_ip_stun_server_and_reports_udp_blocked_when_all_
         servers: vec![
             "stun1.example.net:3478".to_owned(),
             "stun2.example.net:3478".to_owned(),
+            "stun3.example.net:3478".to_owned(),
         ],
         ..Nat::default()
     };
-    let out = plugin.run(&ctx).await.expect("second server succeeds");
-    assert_eq!(out.server.as_deref(), Some("stun2.example.net:3478"));
+    let out = plugin.run(&ctx).await.expect("third server succeeds");
+    assert_eq!(out.server.as_deref(), Some("stun3.example.net:3478"));
     assert_eq!(out.nat_type, NatType::PortRestrictedCone);
     assert_eq!(
         *net.calls.lock().expect("calls"),
         vec![
             "stun1.example.net:3478".to_owned(),
-            "stun2.example.net:3478".to_owned()
+            "stun2.example.net:3478".to_owned(),
+            "stun3.example.net:3478".to_owned(),
         ]
     );
 
-    // When every server times out over UDP on an IPv4-connected host, reports UdpBlocked cleanly.
+    // When every server times out over UDP on an IPv4-connected host, reports UdpBlocked cleanly
+    // with Hairpin::Unknown (not Hairpin::NotApplicable).
     let blocked_net = Arc::new(ScriptedNatNet {
         calls: Mutex::new(Vec::new()),
         outcomes: Mutex::new(vec![
-            NatStunOutcome::Unreachable,
-            NatStunOutcome::Unreachable,
+            Ok(NatStunOutcome::Unreachable),
+            Ok(NatStunOutcome::Unreachable),
+            Ok(NatStunOutcome::Unreachable),
         ]),
     });
     let blocked_ctx = make_ctx(ipv4_host(), blocked_net);
@@ -315,7 +348,52 @@ async fn falls_back_past_single_ip_stun_server_and_reports_udp_blocked_when_all_
         .await
         .expect("UDP block is a valid classification");
     assert_eq!(blocked_out.nat_type, NatType::UdpBlocked);
+    assert_eq!(blocked_out.hairpin, Hairpin::Unknown);
+    assert_eq!(blocked_out.hairpin.code(), "unknown");
     assert_eq!(blocked_out.server, None);
+
+    // Structured failure variants preserve typed reasons without hardcoded English prose.
+    let no_addr_ctx = make_ctx(
+        ipv4_host(),
+        Arc::new(ScriptedNatNet {
+            calls: Mutex::new(Vec::new()),
+            outcomes: Mutex::new(vec![Err(NetError::NoAddress)]),
+        }),
+    );
+    let single_plugin = Nat {
+        servers: vec!["v6only.example.net:3478".to_owned()],
+        ..Nat::default()
+    };
+    assert_eq!(
+        single_plugin.run(&no_addr_ctx).await,
+        Err(Stop::Failed(Failure::NoIpv4Address {
+            server: "v6only.example.net".to_owned(),
+        }))
+    );
+
+    let no_resolver_ctx = make_ctx(
+        ipv4_host(),
+        Arc::new(ScriptedNatNet {
+            calls: Mutex::new(Vec::new()),
+            outcomes: Mutex::new(vec![Err(NetError::NoResolver)]),
+        }),
+    );
+    assert_eq!(
+        single_plugin.run(&no_resolver_ctx).await,
+        Err(Stop::Failed(Failure::NoResolver))
+    );
+
+    let empty_ctx = make_ctx(
+        ipv4_host(),
+        Arc::new(ScriptedNatNet {
+            calls: Mutex::new(Vec::new()),
+            outcomes: Mutex::new(Vec::new()),
+        }),
+    );
+    assert_eq!(
+        nat::measure::measure(&empty_ctx, Settings::default(), &[]).await,
+        Err(Stop::Failed(Failure::NoServers))
+    );
 
     // Offline host skips with NoIpv4.
     let offline_ctx = make_ctx(

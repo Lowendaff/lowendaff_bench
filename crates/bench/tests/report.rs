@@ -1899,21 +1899,65 @@ fn nat_renders_text_markdown_json_and_masks_local_and_mapped_endpoints() {
             stop: None,
         })),
     };
+    let nat_blocked = Run {
+        id: "network.nat",
+        group: "network",
+        title: Some("NAT behavior"),
+        status: Status::Completed,
+        started: Some(Duration::from_secs(1)),
+        elapsed: Some(Duration::from_millis(500)),
+        result: Some(Measured::NetworkNat(Report {
+            output: Some(nat::parse::udp_blocked(nat::Settings::default())),
+            stop: None,
+        })),
+    };
     let nat_failed = Run {
         id: "network.nat",
         group: "network",
         title: Some("NAT behavior"),
         status: Status::Failed(None),
-        started: Some(Duration::from_secs(1)),
+        started: Some(Duration::from_secs(2)),
         elapsed: Some(Duration::from_millis(200)),
         result: Some(Measured::NetworkNat(Report {
             output: None,
             stop: Some(Stop::Failed(nat::Failure::NoRfc5780Server)),
         })),
     };
+    let nat_no_v4_addr = Run {
+        id: "network.nat",
+        group: "network",
+        title: Some("NAT behavior"),
+        status: Status::Failed(None),
+        started: Some(Duration::from_secs(3)),
+        elapsed: Some(Duration::from_millis(100)),
+        result: Some(Measured::NetworkNat(Report {
+            output: None,
+            stop: Some(Stop::Failed(nat::Failure::NoIpv4Address {
+                server: "v6only.stun.example".to_owned(),
+            })),
+        })),
+    };
+    let nat_no_resolver = Run {
+        id: "network.nat",
+        group: "network",
+        title: Some("NAT behavior"),
+        status: Status::Failed(None),
+        started: Some(Duration::from_secs(4)),
+        elapsed: Some(Duration::from_millis(100)),
+        result: Some(Measured::NetworkNat(Report {
+            output: None,
+            stop: Some(Stop::Failed(nat::Failure::NoResolver)),
+        })),
+    };
 
     let host = host();
-    let runs = [nat_run, nat_failed];
+    let runs = [
+        nat_run,
+        nat_blocked,
+        nat_failed,
+        nat_no_v4_addr,
+        nat_no_resolver,
+    ];
     let masked_page = Page {
         version: "0.1.5",
         host: &host,
@@ -1925,6 +1969,16 @@ fn nat_renders_text_markdown_json_and_masks_local_and_mapped_endpoints() {
 
     let text = report::render(&masked_page, Format::Text, None);
     assert!(text.contains("Full Cone NAT (NAT 1)"), "{text}");
+    assert!(text.contains("UDP Blocked"), "{text}");
+    assert!(
+        !text.contains("Not applicable (direct IP)"),
+        "UdpBlocked hairpinning must render as Unknown, never direct IP:\n{text}"
+    );
+    assert!(
+        text.contains("v6only.stun.example has no IPv4 address"),
+        "{text}"
+    );
+    assert!(text.contains("no DNS resolver available"), "{text}");
     assert!(text.contains("stun.1und1.de:3478 (18.5 ms)"), "{text}");
     assert!(
         text.contains("10.0.*.*:42000") && text.contains("198.51.*.*:42000"),
@@ -1958,8 +2012,15 @@ fn nat_renders_text_markdown_json_and_masks_local_and_mapped_endpoints() {
         parsed["runs"][0]["output"]["mapped_addr"],
         "198.51.*.*:42000"
     );
-    assert_eq!(parsed["runs"][1]["status"], "failed");
-    assert!(parsed["runs"][1]["reason"].as_str().is_some());
+    assert_eq!(parsed["runs"][1]["output"]["nat_type"], "udp_blocked");
+    assert_eq!(parsed["runs"][1]["output"]["hairpin"], "unknown");
+    assert_eq!(parsed["runs"][2]["status"], "failed");
+    assert!(parsed["runs"][2]["reason"].as_str().is_some());
+    assert_eq!(
+        parsed["runs"][3]["reason"],
+        "v6only.stun.example has no IPv4 address"
+    );
+    assert_eq!(parsed["runs"][4]["reason"], "no DNS resolver available");
 
     let shown_page = Page {
         show_ip: true,
@@ -1977,10 +2038,31 @@ fn nat_renders_text_markdown_json_and_masks_local_and_mapped_endpoints() {
         "198.51.100.88:42000"
     );
 
-    for lang in [Language::ZhCn, Language::ZhTw, Language::Ja] {
+    for (lang, unknown_word, direct_ip_word) in [
+        (
+            Language::ZhCn,
+            "\u{672a}\u{77e5}",
+            "\u{4e0d}\u{9002}\u{7528}",
+        ),
+        (
+            Language::ZhTw,
+            "\u{672a}\u{77e5}",
+            "\u{4e0d}\u{9069}\u{7528}",
+        ),
+        (Language::Ja, "\u{4e0d}\u{660e}", "\u{5bfe}\u{8c61}\u{5916}"),
+    ] {
         locale::with_language(lang, || {
             let localized = report::render(&masked_page, Format::Text, None);
             assert_ne!(localized, text);
+            assert!(
+                localized.contains(unknown_word) && !localized.contains(direct_ip_word),
+                "{lang:?} must localize Hairpin::Unknown as {unknown_word}:\n{localized}"
+            );
+            assert!(
+                !localized.contains("has no IPv4 address")
+                    && !localized.contains("no DNS resolver available"),
+                "{lang:?} must localize structured nat::Failure variants:\n{localized}"
+            );
             assert!(
                 !localized.contains("10.0.0.5") && !localized.contains("198.51.100.88"),
                 "{lang:?} leaked IP:\n{localized}"

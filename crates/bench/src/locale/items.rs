@@ -1301,15 +1301,22 @@ pub trait NatWords {
     fn nat_filtering_label(&self, code: &str) -> &'static str;
     /// Localized port preservation behavior (`direct`, `preserved`, `changed`, `unknown`).
     fn nat_port_label(&self, code: &str) -> &'static str;
-    /// Localized NAT hairpin capability (`not_applicable`, `supported`, `unsupported`).
+    /// Localized NAT hairpin capability (`not_applicable`, `supported`, `unsupported`,
+    /// `unknown`).
     fn nat_hairpin_label(&self, code: &str) -> &'static str;
     /// Server value (`stun.1und1.de:3478 (18.5 ms)` or `stun.1und1.de:3478`).
     fn nat_server_value(&self, server: &str, rtt: Option<&str>) -> String;
     /// Failure reason when a custom STUN server endpoint is malformed or non-routable.
     fn nat_invalid_endpoint(&self, raw: &str) -> String;
+    /// Failure reason when no STUN server candidate was configured.
+    fn nat_no_servers(&self) -> String;
     /// Skip reason when the host has no IPv4 connectivity.
     fn nat_no_ipv4(&self) -> String;
     /// Failure reason when answered STUN servers lacked a valid dual-IP, dual-port
     /// `OTHER-ADDRESS`.
     fn nat_no_rfc5780_server(&self) -> String;
+    /// Failure reason when a STUN server hostname resolved to no IPv4 address.
+    fn nat_no_ipv4_address(&self, server: &str) -> String;
+    /// Failure reason when no recursive DNS resolver is available on the host.
+    fn nat_no_resolver(&self) -> String;
 }

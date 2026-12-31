@@ -126,12 +126,18 @@ pub fn parse_server_entry(raw: &str, default_port: u16) -> Result<CandidateServe
 }
 
 /// Validates that `raw.other_server` is a genuine RFC 5780 dual-IP, dual-port partner for
-/// `raw.primary_server`.
+/// `raw.primary_server`, and that behind-NAT probes received at least one secondary mapping reply.
 #[must_use]
 pub fn is_valid_rfc5780_pair(raw: &NatStunRaw, allow_local: bool) -> bool {
     let p_ip = raw.primary_server.ip();
     let o_ip = raw.other_server.ip();
     if p_ip == o_ip || raw.primary_server.port() == raw.other_server.port() {
+        return false;
+    }
+    if raw.local_addr != raw.mapped_test1
+        && raw.mapped_test2.is_none()
+        && raw.mapped_test3.is_none()
+    {
         return false;
     }
     let ip_ok = |v4: Ipv4Addr| {
@@ -184,7 +190,7 @@ pub fn classify(settings: Settings, server_label: String, raw: &NatStunRaw) -> O
         match raw.hairpin {
             Some(true) => Hairpin::Supported,
             Some(false) => Hairpin::Unsupported,
-            None => Hairpin::NotApplicable,
+            None => Hairpin::Unknown,
         }
     };
 
@@ -239,7 +245,7 @@ pub const fn udp_blocked(settings: Settings) -> Output {
         mapping: MappingBehavior::Unknown,
         filtering: FilteringBehavior::Unknown,
         port_preservation: PortPreservation::Unknown,
-        hairpin: Hairpin::NotApplicable,
+        hairpin: Hairpin::Unknown,
         server: None,
         local_addr: None,
         mapped_addr: None,

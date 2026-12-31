@@ -165,6 +165,8 @@ pub enum Hairpin {
     Supported,
     /// Self-sent UDP datagram to `mapped_addr` did not return to the bound local socket.
     Unsupported,
+    /// Not determined (e.g. UDP blocked).
+    Unknown,
 }
 
 impl Hairpin {
@@ -175,6 +177,7 @@ impl Hairpin {
             Self::NotApplicable => "not_applicable",
             Self::Supported => "supported",
             Self::Unsupported => "unsupported",
+            Self::Unknown => "unknown",
         }
     }
 }
@@ -219,11 +222,20 @@ impl Measurement for Output {
 pub enum Failure {
     /// Custom STUN server hostname, IP, or port is malformed or non-routable.
     InvalidEndpoint(String),
+    /// No STUN server candidate was configured.
+    NoServers,
     /// Host has no reachable IPv4 connectivity.
     NoIpv4,
     /// Configured STUN servers answered STUN Test I, but none advertised a valid dual-IP,
     /// dual-port RFC 5780 `OTHER-ADDRESS`.
     NoRfc5780Server,
+    /// STUN server hostname resolved to no IPv4 (`A`) address.
+    NoIpv4Address {
+        /// STUN server hostname that lacked an IPv4 address.
+        server: String,
+    },
+    /// No recursive DNS resolver was available on the host.
+    NoResolver,
     /// Underlying local socket or resolver failure before any UDP probe could be sent.
     Transport(String),
     /// Cancelled by timeout or `Ctrl-C`.

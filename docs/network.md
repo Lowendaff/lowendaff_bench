@@ -122,7 +122,7 @@ sudo ./lowendaff-bench --only network.taier --taier-cities Jiangsu,guangdong-she
 
 ### 测试逻辑
 1. **严格双 IP 双端口 RFC 5780 服务器校验与多节点自动回退**：
-   - 只有同时具备两个不同公网 IPv4 地址和两个不同 UDP 端口的 STUN 服务器才能完成真正的 RFC 5780 映射与过滤判定。插件内置经过实测核验的双 IP RFC 5780 STUN 候选池（`stun.1und1.de:3478`、`stunserver2025.stunprotocol.org:3478`、`stun.gmx.net:3478`、`stun.sipgate.net:3478`）；
+   - 只有同时具备两个不同公网 IPv4 地址和两个不同 UDP 端口的 STUN 服务器才能完成真正的 RFC 5780 映射与过滤判定。插件内置经过实测核验的双 IP RFC 5780 STUN 候选池（`stun.1und1.de:3478`、`stunserver2025.stunprotocol.org:3478`、`stun.hoiio.com:3478`、`stun.mixvoip.com:3478`）；
    - 在 Test I 响应中强制校验 `OTHER-ADDRESS`（`0x802c`，兼容旧版 `CHANGED-ADDRESS` `0x0005`）满足 `other_ip != primary_ip`、`other_port != primary_port` 且均为合法公网单播 IPv4（自动剔除仅单 IP 的 Anycast STUN 或返回 `10.0.0.0/8` 私网地址的异常节点，无缝切换至下一台候选服务器）。
 2. **双独立套接字隔离防 conntrack 污染与自发包 NAT 回流（Hairpin）验证**：
    - **映射行为套接字（`sock_map`）**：绑定单一无连接本地 UDP 端口依次向 `(IP1, P1)`、`(IP2, P1)` 与 `(IP2, P2)` 发送 STUN Binding Request，精确区分直连公网（`Direct`）、端点无关映射（`Endpoint-Independent`）、目标地址相关映射（`Address-Dependent`）与目标地址端口相关映射（`Address-and-Port-Dependent`）以及源端口保持（`Preserved` vs `Changed`）；

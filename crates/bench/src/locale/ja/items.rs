@@ -2240,9 +2240,10 @@ impl NatWords for Japanese {
 
     fn nat_hairpin_label(&self, code: &str) -> &'static str {
         match code {
+            "not_applicable" => "対象外 (グローバル直結)",
             "supported" => "対応",
             "unsupported" => "非対応",
-            _ => "対象外 (グローバル直結)",
+            _ => "不明",
         }
     }
 
@@ -2257,6 +2258,10 @@ impl NatWords for Japanese {
         format!("無効な STUN サーバー指定 `{raw}`")
     }
 
+    fn nat_no_servers(&self) -> String {
+        "STUN サーバーが設定されていません".to_owned()
+    }
+
     fn nat_no_ipv4(&self) -> String {
         "IPv4 接続が必要です".to_owned()
     }
@@ -2264,6 +2269,14 @@ impl NatWords for Japanese {
     fn nat_no_rfc5780_server(&self) -> String {
         "応答した STUN サーバーがいずれも有効なデュアル IP・ポート RFC 5780 OTHER-ADDRESS を返しませんでした"
             .to_owned()
+    }
+
+    fn nat_no_ipv4_address(&self, server: &str) -> String {
+        format!("{server} に IPv4 アドレスがありません")
+    }
+
+    fn nat_no_resolver(&self) -> String {
+        "利用可能な DNS リゾルバがありません".to_owned()
     }
 }
 

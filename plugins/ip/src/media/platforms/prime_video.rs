@@ -23,6 +23,33 @@ pub const SPEC: Platform = Platform {
 /// Maximum HTML payload retained for Prime Video storefront scripts (often >256 KiB).
 const MAX_HTML_BYTES: usize = 1024 * 1024;
 
+/// Official Amazon retail storefront hostnames and their two-letter storefront territory codes.
+const STOREFRONT_HOSTS: [(&str, &str); 23] = [
+    ("www.amazon.com", "US"),
+    ("www.amazon.co.jp", "JP"),
+    ("www.amazon.co.uk", "UK"),
+    ("www.amazon.de", "DE"),
+    ("www.amazon.fr", "FR"),
+    ("www.amazon.it", "IT"),
+    ("www.amazon.es", "ES"),
+    ("www.amazon.ca", "CA"),
+    ("www.amazon.com.au", "AU"),
+    ("www.amazon.in", "IN"),
+    ("www.amazon.com.br", "BR"),
+    ("www.amazon.com.mx", "MX"),
+    ("www.amazon.nl", "NL"),
+    ("www.amazon.pl", "PL"),
+    ("www.amazon.se", "SE"),
+    ("www.amazon.sg", "SG"),
+    ("www.amazon.ae", "AE"),
+    ("www.amazon.sa", "SA"),
+    ("www.amazon.com.tr", "TR"),
+    ("www.amazon.co.za", "ZA"),
+    ("www.amazon.eg", "EG"),
+    ("www.amazon.com.be", "BE"),
+    ("www.amazon.ie", "IE"),
+];
+
 /// Probes Prime Video over `family`, following an Amazon regional storefront link when the global
 /// landing page delegates to a domestic `www.amazon.<tld>` storefront.
 pub fn probe<'a>(
@@ -103,20 +130,33 @@ fn extract_territory(body: &str, final_url: &str) -> Option<String> {
             return Some(code);
         }
     }
-    if body.contains("primevideo") || body.contains("dv-web") || body.contains("av-retail") {
-        let lower_url = final_url.to_ascii_lowercase();
-        for (host, code) in [
-            ("://www.amazon.co.jp/", "JP"),
-            ("://www.amazon.co.uk/", "GB"),
-            ("://www.amazon.de/", "DE"),
-            ("://www.amazon.com/", "US"),
-        ] {
-            if lower_url.contains(host) {
-                return Some(code.to_owned());
-            }
-        }
+    if (body.contains("primevideo") || body.contains("dv-web") || body.contains("av-retail"))
+        && let Some(code) = storefront_country(final_url)
+    {
+        return Some(code.to_owned());
     }
     None
+}
+
+fn storefront_country(url: &str) -> Option<&'static str> {
+    if !url
+        .as_bytes()
+        .get(..8)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"https://"))
+    {
+        return None;
+    }
+    let after_scheme = &url[8..];
+    let end = after_scheme
+        .find(['/', '?', '#'])
+        .unwrap_or(after_scheme.len());
+    let authority = &after_scheme[..end];
+    if authority.contains(['@', ':']) {
+        return None;
+    }
+    STOREFRONT_HOSTS
+        .iter()
+        .find_map(|&(host, code)| authority.eq_ignore_ascii_case(host).then_some(code))
 }
 
 fn extract_storefront_url(body: &str) -> Option<String> {
@@ -124,13 +164,104 @@ fn extract_storefront_url(body: &str) -> Option<String> {
     while let Some(pos) = rest.find("https://www.amazon.") {
         let candidate_tail = &rest[pos..];
         let end = candidate_tail
-            .find(['"', '\'', '<', '>', ' ', '\t', '\r', '\n'])
+            .find(['"', '\'', '<', '>', ' ', '\t', '\r', '\n', '\\'])
             .unwrap_or(candidate_tail.len());
         let raw_url = &candidate_tail[..end];
-        if raw_url.contains("storefront") {
+        if raw_url.contains("storefront")
+            && !raw_url.bytes().any(|b| b.is_ascii_control())
+            && storefront_country(raw_url).is_some()
+        {
             return Some(raw_url.replace("&amp;", "&"));
         }
         rest = &candidate_tail[end..];
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use bench_api::HttpResponse;
+
+    use super::super::super::result::Verdict;
+
+    fn response(final_url: &str, body: &str) -> HttpResponse {
+        HttpResponse {
+            status: 200,
+            final_url: final_url.to_owned(),
+            headers: Vec::new(),
+            body: body.as_bytes().to_vec(),
+        }
+    }
+
+    #[test]
+    fn storefront_extractor_trims_js_backslash_and_enforces_amazon_host_allowlist() {
+        let js_escaped = r#"{"redirect":"\"https://www.amazon.co.jp/gp/video/storefront\""}"#;
+        assert_eq!(
+            super::extract_storefront_url(js_escaped).as_deref(),
+            Some("https://www.amazon.co.jp/gp/video/storefront")
+        );
+
+        let html_amp = concat!(
+            "<a href=\"https://www.amazon.com.au/gp/video/storefront",
+            "?ref=atv&amp;language=en_AU\">Prime</a>"
+        );
+        assert_eq!(
+            super::extract_storefront_url(html_amp).as_deref(),
+            Some("https://www.amazon.com.au/gp/video/storefront?ref=atv&language=en_AU")
+        );
+
+        for rejected in [
+            r#"<a href="https://www.amazon.attacker.example/gp/video/storefront">x</a>"#,
+            r#"<a href="https://www.amazon.com.evil.example/gp/video/storefront">x</a>"#,
+            r#"<a href="https://www.amazon.com@attacker.example/gp/video/storefront">x</a>"#,
+            r#"<a href="https://www.amazon.com:8443/gp/video/storefront">x</a>"#,
+            r#"<a href="https://sub.www.amazon.com/gp/video/storefront">x</a>"#,
+            r#"<a href="http://www.amazon.com/gp/video/storefront">x</a>"#,
+        ] {
+            assert_eq!(
+                super::extract_storefront_url(rejected),
+                None,
+                "must reject non-allowlisted storefront URL in {rejected}"
+            );
+        }
+
+        let mixed = concat!(
+            r#"<a href="https://www.amazon.attacker.example/gp/video/storefront">bad</a>"#,
+            r#"<script>var u = "https://www.amazon.de/gp/video/storefront\";</script>"#,
+        );
+        assert_eq!(
+            super::extract_storefront_url(mixed).as_deref(),
+            Some("https://www.amazon.de/gp/video/storefront")
+        );
+    }
+
+    #[test]
+    fn territory_fallback_shares_allowlist_and_rejects_rogue_domains() {
+        for (url, expected) in [
+            ("https://www.amazon.com/gp/video/storefront", "US"),
+            ("https://www.amazon.co.jp/gp/video/storefront", "JP"),
+            ("https://www.amazon.co.uk/gp/video/storefront", "UK"),
+            ("https://www.amazon.com.be/gp/video/storefront", "BE"),
+            ("https://WWW.AMAZON.IE/gp/video/storefront", "IE"),
+        ] {
+            assert_eq!(
+                super::parse(&response(url, "<div class=\"dv-web\"></div>")),
+                Verdict::yes_in(expected)
+            );
+        }
+
+        for bad_url in [
+            "https://www.amazon.attacker.example/gp/video/storefront",
+            "https://www.amazon.com@attacker.example/gp/video/storefront",
+            "https://www.amazon.com:443/gp/video/storefront",
+            "https://evil.www.amazon.com/gp/video/storefront",
+            "http://www.amazon.com/gp/video/storefront",
+        ] {
+            assert_eq!(
+                super::parse(&response(bad_url, "<div class=\"dv-web\"></div>")),
+                Verdict::Unexpected("missing currentTerritory".to_owned()),
+                "must reject final_url {bad_url}"
+            );
+        }
+    }
 }
