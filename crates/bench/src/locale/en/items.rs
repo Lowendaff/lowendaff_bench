@@ -1440,7 +1440,10 @@ impl BgpWords for English {
             BgpField::OriginAsn => "Origin ASN",
             BgpField::Rpki => "RPKI status",
             BgpField::Visibility => "RIS visibility",
+            BgpField::Neighbours => "BGP neighbours",
             BgpField::Upstreams => "Direct upstreams",
+            BgpField::Tier1 => "Tier-1 backbones",
+            BgpField::Ixps => "IXP exchanges",
         }
     }
 
@@ -1474,8 +1477,72 @@ impl BgpWords for English {
         format!("{peers_text}, {paths_text}")
     }
 
+    fn bgp_neighbours_cell(
+        &self,
+        upstreams: u32,
+        peers: u32,
+        downstreams: u32,
+        total: u32,
+    ) -> String {
+        let up = super::count(upstreams as usize, "upstream", "upstreams");
+        let pr = super::count(peers as usize, "peer", "peers");
+        let dn = super::count(downstreams as usize, "downstream", "downstreams");
+        format!("{up}, {pr}, {dn} ({total} total)")
+    }
+
     fn bgp_direct_peering(&self) -> &'static str {
         "direct collector peering"
+    }
+
+    fn bgp_tier1_cell(
+        &self,
+        direct_count: usize,
+        direct_names: &str,
+        transit_count: usize,
+        transit_names: &str,
+    ) -> String {
+        if direct_count == 0 && transit_count == 0 {
+            return "none observed".to_owned();
+        }
+        let mut parts = Vec::new();
+        if direct_count > 0 {
+            parts.push(format!("{direct_count} direct ({direct_names})"));
+        }
+        if transit_count > 0 {
+            parts.push(format!("{transit_count} transit ({transit_names})"));
+        }
+        parts.join("; ")
+    }
+
+    fn bgp_ixp_summary_cell(&self, count: usize, total_speed: Option<&str>) -> String {
+        let ex = super::count(count, "exchange", "exchanges");
+        match total_speed {
+            Some(speed) => format!("{ex} ({speed} total)"),
+            None => ex,
+        }
+    }
+
+    fn bgp_peeringdb_status_cell(&self, code: &str) -> &'static str {
+        match code {
+            "not_registered" => "not registered in PeeringDB",
+            "rate_limited" => "PeeringDB rate limited",
+            _ => "—",
+        }
+    }
+
+    fn bgp_ixps_title(&self, asn: u32, name: Option<&str>) -> String {
+        match name.filter(|s| !s.is_empty()) {
+            Some(label) => format!("IXP memberships: AS{asn} ({label})"),
+            None => format!("IXP memberships: AS{asn}"),
+        }
+    }
+
+    fn bgp_ixps_headers(&self) -> [&'static str; 3] {
+        ["Exchange", "Port speed", "Stacks"]
+    }
+
+    fn bgp_ixps_truncated(&self, shown: usize, total: usize) -> String {
+        format!("showing top {shown} of {total} exchanges by port speed")
     }
 
     fn bgp_topology_title(&self, ipv6: bool) -> &'static str {

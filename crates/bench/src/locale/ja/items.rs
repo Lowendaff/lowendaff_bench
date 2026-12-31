@@ -1399,7 +1399,10 @@ impl BgpWords for Japanese {
             BgpField::OriginAsn => "オリジン ASN",
             BgpField::Rpki => "RPKI 状態",
             BgpField::Visibility => "RIS 観測状況",
+            BgpField::Neighbours => "BGP ネイバー数",
             BgpField::Upstreams => "直接の上流 AS",
+            BgpField::Tier1 => "Tier-1 到達性",
+            BgpField::Ixps => "IXP 接続拠点",
         }
     }
 
@@ -1431,8 +1434,68 @@ impl BgpWords for Japanese {
         format!("{peers} ピア観測、{distinct_paths} 種類の経路")
     }
 
+    fn bgp_neighbours_cell(
+        &self,
+        upstreams: u32,
+        peers: u32,
+        downstreams: u32,
+        total: u32,
+    ) -> String {
+        format!("上流 {upstreams} / ピア {peers} / 下流 {downstreams}（計 {total}）")
+    }
+
     fn bgp_direct_peering(&self) -> &'static str {
         "コレクタ直接ピアリング"
+    }
+
+    fn bgp_tier1_cell(
+        &self,
+        direct_count: usize,
+        direct_names: &str,
+        transit_count: usize,
+        transit_names: &str,
+    ) -> String {
+        if direct_count == 0 && transit_count == 0 {
+            return "観測なし".to_owned();
+        }
+        let mut parts = Vec::new();
+        if direct_count > 0 {
+            parts.push(format!("直接 {direct_count} 社 ({direct_names})"));
+        }
+        if transit_count > 0 {
+            parts.push(format!("中継 {transit_count} 社 ({transit_names})"));
+        }
+        parts.join("；")
+    }
+
+    fn bgp_ixp_summary_cell(&self, count: usize, total_speed: Option<&str>) -> String {
+        match total_speed {
+            Some(speed) => format!("{count} 拠点（合計帯域 {speed}）"),
+            None => format!("{count} 拠点"),
+        }
+    }
+
+    fn bgp_peeringdb_status_cell(&self, code: &str) -> &'static str {
+        match code {
+            "not_registered" => "PeeringDB 未登録",
+            "rate_limited" => "PeeringDB レート制限",
+            _ => "—",
+        }
+    }
+
+    fn bgp_ixps_title(&self, asn: u32, name: Option<&str>) -> String {
+        match name.filter(|s| !s.is_empty()) {
+            Some(label) => format!("IXP 接続一覧：AS{asn} ({label})"),
+            None => format!("IXP 接続一覧：AS{asn}"),
+        }
+    }
+
+    fn bgp_ixps_headers(&self) -> [&'static str; 3] {
+        ["IXP 名", "ポート帯域", "スタック"]
+    }
+
+    fn bgp_ixps_truncated(&self, shown: usize, total: usize) -> String {
+        format!("帯域上位 {shown} 拠点のみ表示（全 {total} 拠点）")
     }
 
     fn bgp_topology_title(&self, ipv6: bool) -> &'static str {

@@ -735,8 +735,14 @@ pub enum BgpField {
     Rpki,
     /// Collector peer count and distinct path count.
     Visibility,
+    /// Global BGP neighbor counts (`upstreams / peers / downstreams / total`).
+    Neighbours,
     /// Top direct upstream ASNs immediately before the origin.
     Upstreams,
+    /// Global Tier-1 transit backbone reachability (`direct` vs `transit`).
+    Tier1,
+    /// Internet Exchange Point (IXP) count and aggregate capacity from PeeringDB.
+    Ixps,
 }
 
 /// Typed `network.bgp` query or parser failure passed to [`BgpWords`].
@@ -784,8 +790,34 @@ pub trait BgpWords {
     fn bgp_rpki_cell(&self, code: &str) -> &'static str;
     /// Visibility cell (`180 peers, 14 paths`).
     fn bgp_visibility_cell(&self, peers: u32, distinct_paths: usize) -> String;
+    /// Global BGP neighbor counts cell (`upstreams`, `peers`, `downstreams`, `total`).
+    fn bgp_neighbours_cell(
+        &self,
+        upstreams: u32,
+        peers: u32,
+        downstreams: u32,
+        total: u32,
+    ) -> String;
     /// Direct collector-only peering cell when all paths have length 1.
     fn bgp_direct_peering(&self) -> &'static str;
+    /// Tier-1 backbone reachability cell (`direct` and `transit` formatted carrier lists).
+    fn bgp_tier1_cell(
+        &self,
+        direct_count: usize,
+        direct_names: &str,
+        transit_count: usize,
+        transit_names: &str,
+    ) -> String;
+    /// IXP summary cell in the `[BGP paths]` summary table.
+    fn bgp_ixp_summary_cell(&self, count: usize, total_speed: Option<&str>) -> String;
+    /// PeeringDB non-registered / rate-limited cell (`"not_registered"` or `"rate_limited"`).
+    fn bgp_peeringdb_status_cell(&self, code: &str) -> &'static str;
+    /// Heading above an origin ASN's PeeringDB IXP exchange roster table.
+    fn bgp_ixps_title(&self, asn: u32, name: Option<&str>) -> String;
+    /// Headers of the IXP exchange roster table (`["Exchange", "Port speed", "Stacks"]`).
+    fn bgp_ixps_headers(&self) -> [&'static str; 3];
+    /// Note when an ASN has more IXPs than the compact terminal/Markdown cap.
+    fn bgp_ixps_truncated(&self, shown: usize, total: usize) -> String;
     /// Label/heading for a family's topology (`IPv4 topology` / `IPv6 topology`).
     fn bgp_topology_title(&self, ipv6: bool) -> &'static str;
     /// Heading above a family's top observed paths table (`IPv4 observed paths` /

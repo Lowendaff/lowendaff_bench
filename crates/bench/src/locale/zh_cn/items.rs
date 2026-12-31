@@ -1376,7 +1376,10 @@ impl BgpWords for SimplifiedChinese {
             BgpField::OriginAsn => "起源 ASN",
             BgpField::Rpki => "RPKI 状态",
             BgpField::Visibility => "RIS 可见度",
+            BgpField::Neighbours => "BGP 邻居规模",
             BgpField::Upstreams => "直连上游",
+            BgpField::Tier1 => "Tier-1 骨干触达",
+            BgpField::Ixps => "IXP 交换中心",
         }
     }
 
@@ -1408,8 +1411,68 @@ impl BgpWords for SimplifiedChinese {
         format!("{peers} 个采集节点，{distinct_paths} 条独立路径")
     }
 
+    fn bgp_neighbours_cell(
+        &self,
+        upstreams: u32,
+        peers: u32,
+        downstreams: u32,
+        total: u32,
+    ) -> String {
+        format!("上游 {upstreams} / 对等 {peers} / 下游 {downstreams}（共 {total}）")
+    }
+
     fn bgp_direct_peering(&self) -> &'static str {
         "与采集器直连对等"
+    }
+
+    fn bgp_tier1_cell(
+        &self,
+        direct_count: usize,
+        direct_names: &str,
+        transit_count: usize,
+        transit_names: &str,
+    ) -> String {
+        if direct_count == 0 && transit_count == 0 {
+            return "未观测到".to_owned();
+        }
+        let mut parts = Vec::new();
+        if direct_count > 0 {
+            parts.push(format!("直连 {direct_count} 家 ({direct_names})"));
+        }
+        if transit_count > 0 {
+            parts.push(format!("隔跳 {transit_count} 家 ({transit_names})"));
+        }
+        parts.join("；")
+    }
+
+    fn bgp_ixp_summary_cell(&self, count: usize, total_speed: Option<&str>) -> String {
+        match total_speed {
+            Some(speed) => format!("{count} 个交换中心（总带宽 {speed}）"),
+            None => format!("{count} 个交换中心"),
+        }
+    }
+
+    fn bgp_peeringdb_status_cell(&self, code: &str) -> &'static str {
+        match code {
+            "not_registered" => "未在 PeeringDB 注册",
+            "rate_limited" => "PeeringDB 接口限流",
+            _ => "—",
+        }
+    }
+
+    fn bgp_ixps_title(&self, asn: u32, name: Option<&str>) -> String {
+        match name.filter(|s| !s.is_empty()) {
+            Some(label) => format!("IXP 互联网交换中心名录：AS{asn} ({label})"),
+            None => format!("IXP 互联网交换中心名录：AS{asn}"),
+        }
+    }
+
+    fn bgp_ixps_headers(&self) -> [&'static str; 3] {
+        ["交换中心", "接入带宽", "协议栈"]
+    }
+
+    fn bgp_ixps_truncated(&self, shown: usize, total: usize) -> String {
+        format!("按端口带宽仅展示前 {shown} 个（共 {total} 个交换中心）")
     }
 
     fn bgp_topology_title(&self, ipv6: bool) -> &'static str {

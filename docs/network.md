@@ -216,7 +216,7 @@ sudo ./lowendaff-bench --only network.trace --no-trace-tcp
 |---|---|
 | 插件 ID | `network.bgp`（所属分组：`network`） |
 | 适用平台 | 全平台（需具备公网 IPv4 或 IPv6 地址） |
-| 数据来源 | RIPE NCC 公开免认证接口 RIPEstat Data API（`bgp-state`、`rpki-validation`、`as-overview`） |
+| 数据来源 | RIPE NCC 公开免认证接口 RIPEstat Data API（`bgp-state`、`rpki-validation`、`as-overview`、`asn-neighbours`）与 PeeringDB 公开接口（`/api/net?asn=<n>&depth=2`） |
 | 超时上限 | `2 分钟` |
 | 快捷参数 | `--no-bgp-upload`（跳过 `text` 模式图床上传） |
 
@@ -224,9 +224,10 @@ sudo ./lowendaff-bench --only network.trace --no-trace-tcp
 1. **全球全表采集点路由聚合（`bgp-state`）**：
    - 针对本机公网 IPv4 与 IPv6 地址直连请求 RIPEstat `bgp-state`，汇总全球数十个 RIPE RIS（`rrc00..rrc26`）全表采集点对端观测到的真实路由表。
    - 若同一地址同时被大段超网与更具体子网覆盖，自动选取**掩码最长（最具体）**的宣告前缀统计其 Origin ASN（支持识别多源宣告 MOAS）、直连上游占比（紧邻 Origin 前一跳的自治域）与全部去重 `AS_PATH`。
-2. **RPKI 路由起源签名校验与 ASN 简称补齐**：
+2. **RPKI 路由起源签名校验、BGP 互联规模量化与 PeeringDB IXP 交换中心名录**：
    - 调用 `rpki-validation` 验证 `(Origin ASN, 宣告前缀)` 是否具备合法的 ROA 签名（区分 `valid`、`invalid`、`not found`）；
-   - 内置 23 个全球 Tier-1 骨干网（如 `3356` Lumen、`1299` Arelion、`174` Cogent、`2914` NTT 等）与常见国内外运营商简称表，并对图中其余未知 ASN 并发查询 `as-overview` 提取机构简称。
+   - 内置 23 个全球 Tier-1 骨干网（如 `3356` Lumen、`1299` Arelion、`174` Cogent、`2914` NTT 等）与常见国内外运营商简称表，自动区分本机前缀对全球 Tier-1 骨干网的 **直连（Direct，1 跳）** 与 **隔跳中转（Transit，>=2 跳）** 触达家数与名单，并对图中其余未知 ASN 并发查询 `as-overview` 提取机构简称；
+   - 按去重后的 Origin ASN 并发查询 RIPEstat `asn-neighbours`（统计全球活跃 BGP **上游 / 对等 Peer / 下游客户** 邻居总数）与 PeeringDB 公开网络档案，自动合并同一互联网交换中心（如 `HKIX`、`TPIX`、`STUIX`、`JPIX`、`AMS-IX`、`DE-CIX`）的多条物理 LAG 端口，输出总接入带宽与双栈（IPv4 / IPv6）开通情况；未在 PeeringDB 注册的小众 ASN（`HTTP 404`）会优雅标记为 `未在 PeeringDB 注册`，绝不报错中断。
 3. **Sugiyama 真实跳数分层、虚拟航道防遮挡与重心居中布局**：
    - **采集侧首跳 Tier-1 截断与非 Tier-1 直连上游补全**：对齐 `peer.as`，优先筛选经过 Tier-1 骨干网的路径并从采集点侧到达的**首个** Tier-1 骨干网起保留完整骨干互联链路；若摘要表中的重要直连上游（占比 `>= 5%` 或精简前缀下的多票上游）无任何 Tier-1 路径覆盖，自动补充其最高票代表路径以免漏画关键上游；
    - **真实 BGP 跳数分列与 Prepend 跨列封顶**：横向列号（`origin, 1, 2, ...`）对应真实 BGP `AS_PATH` 跳数，连续重复的同一 ASN（AS-PATH Prepend）按跳数跨列拉开并以虚线加独立底色胶囊徽章 `×N` 标注（对极端高频如 `> 4` 次 Prepend 做单跳最多跨 `4` 列的宽度封顶，同时保留精确的 `×N` 倍数）；

@@ -904,6 +904,27 @@ fn bgp_renders_text_imageupload_url_mermaid_and_json_svg_with_ip_masking() {
                 ipv6_reachable: false,
                 ipv4: Some(Box::new(v4_bgp.clone())),
                 ipv6: None,
+                asn_profiles: BTreeMap::from([(
+                    64500,
+                    bgp::AsnProfile {
+                        neighbours: Some(bgp::NeighbourCounts {
+                            upstreams: 2,
+                            peers: 14,
+                            downstreams: 3,
+                            total: 19,
+                        }),
+                        peeringdb: bgp::PeeringDbProfile::Registered {
+                            network_type: Some("NSP".to_owned()),
+                            facilities: Some(2),
+                            ixps: vec![bgp::IxpPresence {
+                                name: "HKIX".to_owned(),
+                                speed_mbps: 10_000,
+                                ipv4: true,
+                                ipv6: true,
+                            }],
+                        },
+                    },
+                )]),
                 notes: Vec::new(),
                 upload_notes: vec![(true, "HTTP status 429".to_owned())],
             }),
@@ -957,6 +978,7 @@ fn bgp_renders_text_imageupload_url_mermaid_and_json_svg_with_ip_masking() {
                     ..v4_bgp
                 })),
                 ipv6: None,
+                asn_profiles: BTreeMap::new(),
                 notes: Vec::new(),
                 upload_notes: Vec::new(),
             }),
@@ -1041,6 +1063,7 @@ fn bgp_renders_text_imageupload_url_mermaid_and_json_svg_with_ip_masking() {
                     diagram_url: None,
                 })),
                 ipv6: None,
+                asn_profiles: BTreeMap::new(),
                 notes: Vec::new(),
                 upload_notes: Vec::new(),
             }),

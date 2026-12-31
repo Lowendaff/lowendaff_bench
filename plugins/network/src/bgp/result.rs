@@ -2,16 +2,19 @@
 //! direct upstreams, deduplicated `AS_PATH` observations, and failure reasons.
 
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::net::IpAddr;
 
 use bench_api::Measurement;
 use bench_api::ToolVersion;
 use serde::Serialize;
 
+use super::asns;
+
 /// Runtime settings recorded in [`Output`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Settings {
-    /// Whether `base_url` or `upload_url` was overridden (for local loopback smoke runs).
+    /// Whether `base_url`, `peeringdb_url`, or `upload_url` was overridden (for local smoke runs).
     pub custom_endpoints: bool,
     /// Whether topology SVG upload is enabled for `text` reports.
     pub upload: bool,
@@ -110,6 +113,118 @@ pub struct FamilyBgp {
     pub diagram_url: Option<String>,
 }
 
+/// Global Tier-1 backbone reachability observed across `upstreams` and `paths` of a [`FamilyBgp`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Tier1Reachability {
+    /// Global Tier-1 ASNs directly adjacent to the origin (`1` hop upstream), ordered by peer
+    /// share descending.
+    pub direct: Vec<u32>,
+    /// Global Tier-1 ASNs reached via intermediate transit (`>= 2` hops upstream), ordered by
+    /// aggregated RIS peer weight descending.
+    pub transit: Vec<u32>,
+}
+
+impl FamilyBgp {
+    /// Computes direct vs. transit Tier-1 backbone reachability from `upstreams` and `paths`.
+    #[must_use]
+    pub fn tier1_reachability(&self) -> Tier1Reachability {
+        if !self.announced {
+            return Tier1Reachability::default();
+        }
+        let origin = self.origin_asn;
+        let mut direct = Vec::new();
+        let mut direct_set = BTreeSet::new();
+        for up in &self.upstreams {
+            if Some(up.asn) != origin && asns::is_tier1(up.asn) && direct_set.insert(up.asn) {
+                direct.push(up.asn);
+            }
+        }
+        let mut transit_weights: BTreeMap<u32, u32> = BTreeMap::new();
+        for path in &self.paths {
+            let non_origin_end = match origin {
+                Some(orig) => path
+                    .asns
+                    .iter()
+                    .rposition(|&asn| asn != orig)
+                    .map_or(0, |idx| idx + 1),
+                None => path.asns.len(),
+            };
+            let weight = path.peers.max(1);
+            let mut seen_in_path = BTreeSet::new();
+            for &asn in &path.asns[..non_origin_end] {
+                if asns::is_tier1(asn) && !direct_set.contains(&asn) && seen_in_path.insert(asn) {
+                    let entry = transit_weights.entry(asn).or_insert(0);
+                    *entry = entry.saturating_add(weight);
+                }
+            }
+        }
+        let mut transit_ranked: Vec<(u32, u32)> = transit_weights.into_iter().collect();
+        transit_ranked
+            .sort_by(|(asn_a, w_a), (asn_b, w_b)| w_b.cmp(w_a).then_with(|| asn_a.cmp(asn_b)));
+        let transit = transit_ranked.into_iter().map(|(asn, _)| asn).collect();
+        Tier1Reachability { direct, transit }
+    }
+}
+
+/// Global BGP neighbor counts from RIPEstat `asn-neighbours` for an origin Autonomous System.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct NeighbourCounts {
+    /// Left-side neighbors (transit providers / upstreams).
+    pub upstreams: u32,
+    /// Uncertain-direction neighbors (bilateral / route-server peers).
+    pub peers: u32,
+    /// Right-side neighbors (downstream customer ASNs).
+    pub downstreams: u32,
+    /// Total distinct active BGP neighbors (`unique`).
+    pub total: u32,
+}
+
+/// One Internet Exchange Point (IXP) membership reported by PeeringDB (`netixlan_set`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct IxpPresence {
+    /// Public IXP name, such as `"HKIX"`, `"AMS-IX"`, or `"Equinix Tokyo"`.
+    pub name: String,
+    /// Aggregated operational port speed at this IXP in Mbit/s (`0` when unreported).
+    pub speed_mbps: u64,
+    /// Whether at least one operational attachment at this IXP has an IPv4 peering address.
+    pub ipv4: bool,
+    /// Whether at least one operational attachment at this IXP has an IPv6 peering address.
+    pub ipv6: bool,
+}
+
+/// Outcome of querying PeeringDB for an Autonomous System's public profile and IXP memberships.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum PeeringDbProfile {
+    /// ASN has a public PeeringDB network record.
+    Registered {
+        /// PeeringDB `info_type` classification (`"NSP"`, `"Content"`, `"Cable/DSL/ISP"`, etc.).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        network_type: Option<String>,
+        /// Reported colocation facility count (`fac_count`), when present.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        facilities: Option<u32>,
+        /// Deduplicated IXP memberships ordered by `speed_mbps` descending then `name`.
+        ixps: Vec<IxpPresence>,
+    },
+    /// ASN has no PeeringDB record (`HTTP 404` or empty `data` array).
+    NotRegistered,
+    /// PeeringDB rate-limited the unauthenticated lookup (`HTTP 429`).
+    RateLimited,
+    /// PeeringDB lookup failed or timed out without failing `network.bgp`.
+    Unavailable,
+}
+
+/// Global interconnection metrics and public IXP roster for one origin Autonomous System.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AsnProfile {
+    /// Global BGP neighbor counts from RIPEstat `asn-neighbours`, when available.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub neighbours: Option<NeighbourCounts>,
+    /// PeeringDB network metadata and IXP exchange memberships.
+    pub peeringdb: PeeringDbProfile,
+}
+
 /// Structured reason why a RIPEstat `bgp-state` lookup failed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", content = "detail", rename_all = "snake_case")]
@@ -151,6 +266,9 @@ pub struct Output {
     pub ipv4: Option<Box<FamilyBgp>>,
     /// BGP state for the host's public IPv6 address, when available.
     pub ipv6: Option<Box<FamilyBgp>>,
+    /// Per-origin-ASN interconnection counts and PeeringDB IXP rosters, keyed by ASN.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub asn_profiles: BTreeMap<u32, AsnProfile>,
     /// Per-family notes `(ipv6, error)` when one family's lookup failed while the other succeeded.
     pub notes: Vec<(bool, QueryError)>,
     /// Per-family notes `(ipv6, reason)` when topology image upload failed in `text` mode.

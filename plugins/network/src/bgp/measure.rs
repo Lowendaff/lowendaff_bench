@@ -21,15 +21,23 @@ use bench_host::network::Address;
 
 use super::asns;
 use super::parse;
+use super::result::AsnProfile;
 use super::result::Failure;
 use super::result::FamilyBgp;
 use super::result::Output;
+use super::result::PeeringDbProfile;
 use super::result::QueryError;
 use super::result::RpkiStatus;
 use super::result::Settings;
 
 /// Default RIPEstat Data API root URL.
 pub const DEFAULT_BASE_URL: &str = "https://stat.ripe.net/data";
+
+/// Default PeeringDB public REST API root URL.
+pub const DEFAULT_PEERINGDB_URL: &str = "https://www.peeringdb.com/api";
+
+/// Maximum PeeringDB `/net?asn=<n>&depth=2` payload read (2 MiB, covering large multi-IXP ASNs).
+const PEERINGDB_MAX_BYTES: usize = 2 * 1024 * 1024;
 
 /// Maximum `bgp-state` payload read (2 MiB, covering dense global anycast prefixes).
 const BGP_STATE_MAX_BYTES: usize = 2 * 1024 * 1024;
@@ -51,6 +59,7 @@ pub async fn measure(
     ctx: &Context<Output>,
     settings: Settings,
     base_url: Option<&str>,
+    peeringdb_url: Option<&str>,
 ) -> Result<Output, Stop<Failure>> {
     if ctx.cancel_token().is_cancelled() {
         return Err(Stop::Failed(Failure::Cancelled));
@@ -77,12 +86,16 @@ pub async fn measure(
     }
 
     let base = base_url.unwrap_or(DEFAULT_BASE_URL).trim_end_matches('/');
+    let peeringdb_base = peeringdb_url
+        .unwrap_or(DEFAULT_PEERINGDB_URL)
+        .trim_end_matches('/');
     let mut output = Output {
         settings,
         ipv4_reachable,
         ipv6_reachable,
         ipv4: None,
         ipv6: None,
+        asn_profiles: BTreeMap::new(),
         notes: Vec::new(),
         upload_notes: Vec::new(),
     };
@@ -107,6 +120,29 @@ pub async fn measure(
 
         match query_family(ctx, base, ip, &host_ips, family, fallback).await {
             Ok(report) => {
+                if let Some(origin_asn) = report.origin_asn
+                    && !output.asn_profiles.contains_key(&origin_asn)
+                {
+                    match query_asn_profile(
+                        ctx,
+                        base,
+                        peeringdb_base,
+                        origin_asn,
+                        &host_ips,
+                        family,
+                        fallback,
+                    )
+                    .await
+                    {
+                        Ok(profile) => {
+                            output.asn_profiles.insert(origin_asn, profile);
+                        }
+                        Err(FamilyError::Cancelled) => {
+                            return Err(Stop::Failed(Failure::Cancelled));
+                        }
+                        Err(FamilyError::Failed(_)) => {}
+                    }
+                }
                 if ipv6 {
                     output.ipv6 = Some(Box::new(report));
                 } else {
@@ -325,6 +361,60 @@ async fn query_family(
         paths: parsed.paths,
         asn_names,
         diagram_url: None,
+    })
+}
+
+async fn query_asn_profile(
+    ctx: &Context<Output>,
+    ripe_base: &str,
+    peeringdb_base: &str,
+    asn: u32,
+    redact_ips: &[IpAddr],
+    family: IpFamily,
+    fallback: Option<IpFamily>,
+) -> Result<AsnProfile, FamilyError> {
+    let neigh_url = format!("{ripe_base}/asn-neighbours/data.json?resource=AS{asn}");
+    let pdb_url = format!("{peeringdb_base}/net?asn={asn}&depth=2");
+
+    let neigh_fut = async {
+        match fetch_with_fallback(
+            ctx,
+            &neigh_url,
+            redact_ips,
+            family,
+            fallback,
+            ENRICH_TIMEOUT,
+            DEFAULT_HTTP_LIMIT,
+        )
+        .await
+        {
+            Ok(resp) if resp.status == 200 => Ok(parse::parse_asn_neighbours(&resp.body)),
+            Err(FamilyError::Cancelled) => Err(FamilyError::Cancelled),
+            _ => Ok(None),
+        }
+    };
+    let pdb_fut = async {
+        match fetch_with_fallback(
+            ctx,
+            &pdb_url,
+            redact_ips,
+            family,
+            fallback,
+            ENRICH_TIMEOUT,
+            PEERINGDB_MAX_BYTES,
+        )
+        .await
+        {
+            Ok(resp) => Ok(parse::parse_peeringdb(resp.status, &resp.body)),
+            Err(FamilyError::Cancelled) => Err(FamilyError::Cancelled),
+            Err(FamilyError::Failed(_)) => Ok(PeeringDbProfile::Unavailable),
+        }
+    };
+
+    let (neigh_res, pdb_res) = tokio::join!(neigh_fut, pdb_fut);
+    Ok(AsnProfile {
+        neighbours: neigh_res?,
+        peeringdb: pdb_res?,
     })
 }
 

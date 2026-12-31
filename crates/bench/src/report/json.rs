@@ -373,6 +373,11 @@ fn enrich_and_mask_bgp(root: &mut Value, out: &plugin_network::bgp::Output, show
             .map(|graph| Value::String(bgp_graph::render_svg(&graph)))
             .unwrap_or(Value::Null);
         family.insert("svg".to_owned(), svg);
+        if rep.announced
+            && let Ok(tier1_val) = serde_json::to_value(rep.tier1_reachability())
+        {
+            family.insert("tier1".to_owned(), tier1_val);
+        }
     }
 }
 
