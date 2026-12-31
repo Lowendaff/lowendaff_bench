@@ -32,6 +32,7 @@ use bench_host::smbios::Ecc;
 use bench_host::smbios::Slot;
 use bench_host::smbios::Unreadable;
 use bench_host::storage::Filesystem;
+use bench_host::system::TcpBuffer;
 
 use super::Out;
 use crate::locale;
@@ -414,6 +415,28 @@ fn system(out: &mut Out, system: &SystemFacts, arch: &str) {
         None => unavailable(),
     };
     out.field(INDENT, label(HostLabel::Tcp), &tcp);
+    if system.tcp_rmem.is_some() || system.tcp_wmem.is_some() {
+        let rmem = system.tcp_rmem.map(tcp_buffer_triple);
+        let wmem = system.tcp_wmem.map(tcp_buffer_triple);
+        let buffers = words.tcp_buffers(rmem.as_deref(), wmem.as_deref());
+        out.field(INDENT, label(HostLabel::TcpBuffers), &buffers);
+    }
+}
+
+fn tcp_buffer_triple(buf: TcpBuffer) -> String {
+    let part = |bytes: u64| {
+        if bytes < 1024 {
+            format!("{bytes} B")
+        } else {
+            size(bytes)
+        }
+    };
+    format!(
+        "{} / {} / {}",
+        part(buf.min),
+        part(buf.default),
+        part(buf.max)
+    )
 }
 
 /// The architecture, which the program always knows; a profile built by hand may leave it out.

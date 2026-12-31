@@ -34,6 +34,7 @@
 ### 内存、Swap 与 C 库（glibc）
 - **内存与 cgroup 修正**：解析 `/proc/meminfo`；若运行在未挂载 `lxcfs` 的容器（如 Docker）且 cgroup 内存上限低于宿主机物理内存，自动采用容器 cgroup 的上限与已用内存。
 - **glibc 版本探测**：直接读取架构对应的动态链接器（`/lib64/ld-linux-x86-64.so.2` 或 `/lib/ld-linux-aarch64.so.1`）及其同级 `libc.so.6` 中的版本标记（如 Alpine musl 系统识别为 `NoGlibc`，从而在下载前即跳过依赖 glibc 的 Geekbench 7）。
+- **内核 TCP 拥塞控制与读写缓冲区参数**：从 `/proc/sys/net/ipv4/tcp_congestion_control` 与 `/proc/sys/net/core/default_qdisc` 读取拥塞控制算法与队列规则（如 `bbr (queue fq)`），并从 `/proc/sys/net/ipv4/tcp_rmem` 与 `/proc/sys/net/ipv4/tcp_wmem` 读取内核 TCP 套接字接收与发送缓冲区的 `min / default / max` 字节上下限（如调大至 `64 MiB` 的高带宽长肥管道机器或默认 `4 MiB` / `6 MiB` 未调优机器可一眼分辨）。
 
 ### 独立服务器专属硬件详情（DMI / SMBIOS / EDAC / BMC / RAID）
 仅当平台识别为 `Dedicated` 时采集并展示：

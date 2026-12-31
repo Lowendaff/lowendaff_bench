@@ -71,6 +71,7 @@ impl HostWords for SimplifiedChinese {
             HostLabel::Uptime => "运行时间",
             HostLabel::Load => "系统负载",
             HostLabel::Tcp => "TCP 拥塞控制",
+            HostLabel::TcpBuffers => "TCP 缓冲区",
         }
     }
 
@@ -482,6 +483,15 @@ impl HostWords for SimplifiedChinese {
         match qdisc {
             Some(qdisc) => format!("{algorithm}（队列 {qdisc}）"),
             None => algorithm.to_owned(),
+        }
+    }
+
+    fn tcp_buffers(&self, rmem: Option<&str>, wmem: Option<&str>) -> String {
+        match (rmem, wmem) {
+            (Some(r), Some(w)) => format!("rmem {r}，wmem {w}"),
+            (Some(r), None) => format!("rmem {r}"),
+            (None, Some(w)) => format!("wmem {w}"),
+            (None, None) => String::new(),
         }
     }
 

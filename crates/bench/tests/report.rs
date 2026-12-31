@@ -127,6 +127,16 @@ fn host() -> HostProfile {
         }),
         congestion_control: Some("bbr".to_owned()),
         qdisc: Some("fq".to_owned()),
+        tcp_rmem: Some(bench_host::system::TcpBuffer {
+            min: 4096,
+            default: 131_072,
+            max: 6_291_456,
+        }),
+        tcp_wmem: Some(bench_host::system::TcpBuffer {
+            min: 4096,
+            default: 16_384,
+            max: 4_194_304,
+        }),
     };
     let target = |text: &str| text.parse().expect("a target");
     HostProfile {

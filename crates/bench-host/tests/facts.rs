@@ -410,6 +410,8 @@ fn kernel_uptime_load_and_tcp_settings() {
         &[
             ("/proc/uptime", "93784.25 180000.00\n"),
             ("/proc/loadavg", "0.38 0.13 0.05 1/234 5678\n"),
+            ("/proc/sys/net/ipv4/tcp_rmem", "4096\t131072\t6291456\n"),
+            ("/proc/sys/net/ipv4/tcp_wmem", "4096\t16384\t4194304\n"),
         ],
         &[],
     ));
@@ -419,6 +421,22 @@ fn kernel_uptime_load_and_tcp_settings() {
         Some(Duration::from_secs_f64(93_784.25))
     );
     assert_eq!(system::load(&root), Some([0.38, 0.13, 0.05]));
+    assert_eq!(
+        system::tcp_rmem(&root),
+        Some(system::TcpBuffer {
+            min: 4096,
+            default: 131_072,
+            max: 6_291_456,
+        })
+    );
+    assert_eq!(
+        system::tcp_wmem(&root),
+        Some(system::TcpBuffer {
+            min: 4096,
+            default: 16_384,
+            max: 4_194_304,
+        })
+    );
 }
 
 #[test]

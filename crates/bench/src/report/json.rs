@@ -38,6 +38,7 @@ use bench_host::smbios::Slot;
 use bench_host::storage::Disk;
 use bench_host::storage::Filesystem;
 use bench_host::storage::Use;
+use bench_host::system::TcpBuffer;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -590,6 +591,13 @@ struct FilesystemJson {
 }
 
 #[derive(Serialize)]
+struct TcpBufferJson {
+    min_bytes: u64,
+    default_bytes: u64,
+    max_bytes: u64,
+}
+
+#[derive(Serialize)]
 struct OsJson {
     distribution: Option<String>,
     kernel: Option<String>,
@@ -599,6 +607,10 @@ struct OsJson {
     load_from_host: Option<bool>,
     congestion_control: Option<String>,
     qdisc: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tcp_rmem: Option<TcpBufferJson>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tcp_wmem: Option<TcpBufferJson>,
 }
 
 #[derive(Serialize)]
@@ -1009,6 +1021,11 @@ fn build_filesystem(
 }
 
 fn build_os(sys: &SystemFacts) -> OsJson {
+    let map_buf = |buf: TcpBuffer| TcpBufferJson {
+        min_bytes: buf.min,
+        default_bytes: buf.default,
+        max_bytes: buf.max,
+    };
     OsJson {
         distribution: sys.distribution.clone(),
         kernel: sys.kernel.clone(),
@@ -1018,6 +1035,8 @@ fn build_os(sys: &SystemFacts) -> OsJson {
         load_from_host: sys.load.map(|seen| seen.host),
         congestion_control: sys.congestion_control.clone(),
         qdisc: sys.qdisc.clone(),
+        tcp_rmem: sys.tcp_rmem.map(map_buf),
+        tcp_wmem: sys.tcp_wmem.map(map_buf),
     }
 }
 

@@ -27,6 +27,7 @@ Environment: KVM virtual machine
   Uptime              3 days, 4 hours, 0 minutes
   Load                0.10 / 0.20 / 0.30
   TCP congestion      bbr (queue fq)
+  TCP buffers         rmem 4 KiB / 128 KiB / 6 MiB, wmem 4 KiB / 16 KiB / 4 MiB
   Network cards
   Interface  Model                          Driver      Link           MTU  Use
   eth0       Red Hat Virtio network device  virtio_net  not reported  1500  default route (IPv4)

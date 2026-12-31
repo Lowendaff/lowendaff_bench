@@ -141,6 +141,10 @@ pub struct SystemFacts {
     pub congestion_control: Option<String>,
     /// The default queueing discipline, such as `fq`.
     pub qdisc: Option<String>,
+    /// Kernel TCP receive buffer bounds (`net.ipv4.tcp_rmem`), in bytes.
+    pub tcp_rmem: Option<system::TcpBuffer>,
+    /// Kernel TCP send buffer bounds (`net.ipv4.tcp_wmem`), in bytes.
+    pub tcp_wmem: Option<system::TcpBuffer>,
 }
 
 /// A value as `/proc` shows it, and whether it is the host's rather than the container's own.
@@ -511,5 +515,7 @@ fn system_facts(
         }),
         congestion_control: system::congestion_control(root),
         qdisc: system::default_qdisc(root),
+        tcp_rmem: system::tcp_rmem(root),
+        tcp_wmem: system::tcp_wmem(root),
     }
 }

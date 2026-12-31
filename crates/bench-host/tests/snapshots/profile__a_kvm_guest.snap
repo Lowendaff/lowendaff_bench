@@ -176,6 +176,8 @@ HostProfile {
             qdisc: Some(
                 "fq",
             ),
+            tcp_rmem: None,
+            tcp_wmem: None,
         },
     ),
     hardware: None,

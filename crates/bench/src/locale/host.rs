@@ -85,6 +85,8 @@ pub enum HostLabel {
     Load,
     /// TCP's congestion control.
     Tcp,
+    /// Kernel TCP receive and send buffer bounds (`tcp_rmem` and `tcp_wmem`).
+    TcpBuffers,
 }
 
 /// A header of the system section's tables.
@@ -241,6 +243,8 @@ pub trait HostWords {
     fn uptime(&self, uptime: Duration) -> String;
     /// TCP's congestion control, with the queue discipline when known.
     fn tcp(&self, algorithm: &str, qdisc: Option<&str>) -> String;
+    /// Kernel TCP receive and send socket buffer bounds (`min / default / max`).
+    fn tcp_buffers(&self, rmem: Option<&str>, wmem: Option<&str>) -> String;
     /// A family that works, without asking for its public address.
     fn reachable(&self) -> String;
     /// A family that works, with its public address and the source that told it.

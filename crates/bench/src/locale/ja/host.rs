@@ -71,6 +71,7 @@ impl HostWords for Japanese {
             HostLabel::Uptime => "稼働時間",
             HostLabel::Load => "ロードアベレージ",
             HostLabel::Tcp => "TCP 輻輳制御",
+            HostLabel::TcpBuffers => "TCP バッファ",
         }
     }
 
@@ -487,6 +488,15 @@ impl HostWords for Japanese {
         match qdisc {
             Some(qdisc) => format!("{algorithm}（キュー {qdisc}）"),
             None => algorithm.to_owned(),
+        }
+    }
+
+    fn tcp_buffers(&self, rmem: Option<&str>, wmem: Option<&str>) -> String {
+        match (rmem, wmem) {
+            (Some(r), Some(w)) => format!("rmem {r}、wmem {w}"),
+            (Some(r), None) => format!("rmem {r}"),
+            (None, Some(w)) => format!("wmem {w}"),
+            (None, None) => String::new(),
         }
     }
 

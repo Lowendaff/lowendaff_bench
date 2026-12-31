@@ -428,6 +428,8 @@ HostProfile {
             qdisc: Some(
                 "fq_codel",
             ),
+            tcp_rmem: None,
+            tcp_wmem: None,
         },
     ),
     hardware: Some(
