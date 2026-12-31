@@ -786,8 +786,15 @@ impl NetworkWords for Japanese {
         if ipv6 { "IPv6" } else { "IPv4" }
     }
 
-    fn network_headers(&self) -> [&'static str; 5] {
-        ["拠点", "事業者", "上り速度", "下り速度", "遅延"]
+    fn network_headers(&self) -> [&'static str; 6] {
+        [
+            "拠点",
+            "事業者",
+            "上り速度",
+            "下り速度",
+            "再送 (上/下)",
+            "遅延",
+        ]
     }
 
     fn place(&self, location: &str, country: &str) -> String {

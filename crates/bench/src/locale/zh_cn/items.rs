@@ -774,8 +774,15 @@ impl NetworkWords for SimplifiedChinese {
         if ipv6 { "IPv6" } else { "IPv4" }
     }
 
-    fn network_headers(&self) -> [&'static str; 5] {
-        ["节点位置", "服务商", "上传速度", "下载速度", "延迟"]
+    fn network_headers(&self) -> [&'static str; 6] {
+        [
+            "节点位置",
+            "服务商",
+            "上传速度",
+            "下载速度",
+            "重传 (上/下)",
+            "延迟",
+        ]
     }
 
     fn place(&self, location: &str, country: &str) -> String {

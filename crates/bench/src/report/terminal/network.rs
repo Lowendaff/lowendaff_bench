@@ -120,15 +120,31 @@ pub(super) fn iperf3(
     }
 }
 
-/// A server's row: its place, its provider, its speed each way, and its latency.
+/// A server's row: its place, its provider, its speed each way, its TCP retransmits, and its
+/// latency.
 fn row(tested: &Tested) -> Vec<String> {
     vec![
         locale::words().place(&tested.location, &tested.country),
         tested.provider.clone(),
         cell(&tested.upload),
         cell(&tested.download),
+        retransmits_cell(tested),
         tested.latency().map_or_else(|| MISSING.to_owned(), latency),
     ]
+}
+
+fn retransmits_cell(tested: &Tested) -> String {
+    let way_retrans = |way: &Way| match way {
+        Way::Measured(speed) => speed.retransmits,
+        _ => None,
+    };
+    match (way_retrans(&tested.upload), way_retrans(&tested.download)) {
+        (None, None) => MISSING.to_owned(),
+        (up, down) => {
+            let fmt = |val: Option<u64>| val.map_or_else(|| MISSING.to_owned(), |n| n.to_string());
+            format!("{} / {}", fmt(up), fmt(down))
+        }
+    }
 }
 
 /// A direction's cell: its speed, or what kept it from one.

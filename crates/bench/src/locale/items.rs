@@ -353,8 +353,8 @@ pub trait NetworkWords {
     ) -> String;
     /// The title of a family's table: IPv6's, or else IPv4's.
     fn family_title(&self, ipv6: bool) -> &'static str;
-    /// The table's headers: the place, the provider, the upload, the download and the latency.
-    fn network_headers(&self) -> [&'static str; 5];
+    /// The table's headers: place, provider, upload, download, TCP retransmits and latency.
+    fn network_headers(&self) -> [&'static str; 6];
     /// A server's place: its location, then its country.
     fn place(&self, location: &str, country: &str) -> String;
     /// A cell of a direction without a speed.

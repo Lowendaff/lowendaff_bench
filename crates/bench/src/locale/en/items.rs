@@ -812,8 +812,15 @@ impl NetworkWords for English {
         if ipv6 { "IPv6" } else { "IPv4" }
     }
 
-    fn network_headers(&self) -> [&'static str; 5] {
-        ["Location", "Provider", "Upload", "Download", "Latency"]
+    fn network_headers(&self) -> [&'static str; 6] {
+        [
+            "Location",
+            "Provider",
+            "Upload",
+            "Download",
+            "Retransmits",
+            "Latency",
+        ]
     }
 
     fn place(&self, location: &str, country: &str) -> String {

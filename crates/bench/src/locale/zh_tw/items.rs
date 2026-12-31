@@ -782,8 +782,15 @@ impl NetworkWords for TraditionalChinese {
         if ipv6 { "IPv6" } else { "IPv4" }
     }
 
-    fn network_headers(&self) -> [&'static str; 5] {
-        ["節點位置", "服務商", "上傳速度", "下載速度", "延遲"]
+    fn network_headers(&self) -> [&'static str; 6] {
+        [
+            "節點位置",
+            "服務商",
+            "上傳速度",
+            "下載速度",
+            "重傳 (上/下)",
+            "延遲",
+        ]
     }
 
     fn place(&self, location: &str, country: &str) -> String {
