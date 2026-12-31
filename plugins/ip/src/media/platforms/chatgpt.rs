@@ -75,6 +75,9 @@ pub fn parse(
             restriction: Some(Restriction::ChinaMainland),
         };
     }
+    if region.as_deref().is_some_and(is_unsupported_region) {
+        return Verdict::no();
+    }
     let web_state = web.map_or(Surface::Unreachable, classify_web);
     let ios_state = ios.map_or(Surface::Unreachable, classify_ios);
     match (web_state, ios_state) {
@@ -86,14 +89,7 @@ pub fn parse(
         },
         (Surface::GeoBlocked, _) | (_, Surface::GeoBlocked) => Verdict::no(),
         (Surface::RateLimited, _) | (_, Surface::RateLimited) => Verdict::RateLimited,
-        (Surface::Waf, _) | (_, Surface::Waf) => {
-            if region.as_deref().is_some_and(is_unsupported_region) {
-                Verdict::no()
-            } else {
-                Verdict::BlockedWaf
-            }
-        }
-        _ if region.as_deref().is_some_and(is_unsupported_region) => Verdict::no(),
+        (Surface::Waf, _) | (_, Surface::Waf) => Verdict::BlockedWaf,
         (Surface::Other(code), _) | (_, Surface::Other(code)) => {
             Verdict::Unexpected(format!("HTTP {code}"))
         }
@@ -180,4 +176,50 @@ fn is_unsupported_region(code: &str) -> bool {
         code,
         "CN" | "HK" | "MO" | "RU" | "BY" | "IR" | "KP" | "SY" | "CU"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use bench_api::HttpResponse;
+
+    use super::super::super::result::Restriction;
+    use super::super::super::result::Verdict;
+
+    fn resp(status: u16, url: &str, body: &str) -> HttpResponse {
+        HttpResponse {
+            status,
+            final_url: url.to_owned(),
+            headers: Vec::new(),
+            body: body.as_bytes().to_vec(),
+        }
+    }
+
+    #[test]
+    fn unsupported_regions_return_no_even_when_static_web_landing_returns_200() {
+        let web_200 = resp(200, "https://chatgpt.com/", "<title>ChatGPT</title>");
+        let ios_403 = resp(
+            403,
+            "https://ios.chat.openai.com/public-api/mobile/server_status/v1",
+            "Forbidden",
+        );
+        for code in ["HK", "MO", "RU", "BY", "IR", "KP", "SY", "CU"] {
+            let trace = resp(
+                200,
+                "https://chatgpt.com/cdn-cgi/trace",
+                &format!("fl=1\nloc={code}\n"),
+            );
+            assert_eq!(
+                super::parse(Some(&trace), Some(&web_200), Some(&ios_403)),
+                Verdict::no(),
+                "region {code} must not report WebOnly when landing HTML is 200"
+            );
+        }
+        let trace_cn = resp(200, "https://chatgpt.com/cdn-cgi/trace", "fl=1\nloc=CN\n");
+        assert_eq!(
+            super::parse(Some(&trace_cn), Some(&web_200), Some(&ios_403)),
+            Verdict::No {
+                restriction: Some(Restriction::ChinaMainland),
+            }
+        );
+    }
 }

@@ -64,6 +64,9 @@ pub fn parse(response: &HttpResponse) -> Verdict {
             restriction: Some(Restriction::ChinaMainland),
         };
     }
+    if (300..400).contains(&response.status) && is_consent_redirect(&lower_loc) {
+        return Verdict::yes();
+    }
     if matches!(response.status, 403 | 451) {
         return Verdict::no();
     }
@@ -75,4 +78,95 @@ pub fn parse(response: &HttpResponse) -> Verdict {
         return Verdict::yes();
     }
     Verdict::Unexpected(format!("HTTP {}", response.status))
+}
+
+fn is_consent_redirect(lower_loc: &str) -> bool {
+    let trimmed = lower_loc.trim();
+    let Some(after_scheme) = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))
+    else {
+        return false;
+    };
+    let end = after_scheme
+        .find(['/', '?', '#', '\\'])
+        .unwrap_or(after_scheme.len());
+    let authority = &after_scheme[..end];
+    if authority.contains('@') {
+        return false;
+    }
+    let host = match authority.split_once(':') {
+        Some((host, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => host,
+        None => authority,
+        _ => return false,
+    };
+    if host == "consent.google.com" {
+        return true;
+    }
+    let Some(suffix) = host.strip_prefix("consent.google.") else {
+        return false;
+    };
+    match suffix.split_once('.') {
+        None => !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_alphabetic()),
+        Some((sld, cctld)) => {
+            matches!(sld, "co" | "com")
+                && cctld.len() == 2
+                && cctld.bytes().all(|b| b.is_ascii_alphabetic())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bench_api::HttpResponse;
+
+    use super::super::super::result::Restriction;
+    use super::super::super::result::Verdict;
+
+    fn redirect(location: &str) -> HttpResponse {
+        HttpResponse {
+            status: 302,
+            final_url: "https://www.google.com/search?q=wikipedia&hl=en".to_owned(),
+            headers: vec![("location".to_owned(), location.to_owned())],
+            body: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn distinguishes_eu_consent_redirects_from_sorry_captchas_and_spoofed_urls() {
+        assert_eq!(
+            super::parse(&redirect(
+                "https://consent.google.com/m?continue=https://www.google.com/search?q%3Dwikipedia"
+            )),
+            Verdict::yes()
+        );
+        assert_eq!(
+            super::parse(&redirect("https://consent.google.co.uk/m?continue=x")),
+            Verdict::yes()
+        );
+        assert_eq!(
+            super::parse(&redirect("https://consent.google.de/ml?continue=x")),
+            Verdict::yes()
+        );
+        assert_eq!(
+            super::parse(&redirect("https://www.google.com/sorry/index?continue=x")),
+            Verdict::No {
+                restriction: Some(Restriction::Captcha),
+            }
+        );
+        for spoofed in [
+            "https://evil.example/?x=consent.google.com",
+            "https://evil.example/consent.google.com",
+            "https://consent.google.com@evil.example/m",
+            "https://consent.google.com.evil.example/m",
+            "https://consent.google.attacker.example/m",
+            "https://consent.google./m",
+        ] {
+            assert_eq!(
+                super::parse(&redirect(spoofed)),
+                Verdict::Unexpected("HTTP 302".to_owned()),
+                "spoofed redirect {spoofed} must not pass as consent"
+            );
+        }
+    }
 }

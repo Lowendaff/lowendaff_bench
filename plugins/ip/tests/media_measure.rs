@@ -517,3 +517,180 @@ async fn dns_unlock_classifier_distinguishes_native_wildcard_cname_strip_hosts_a
     assert_eq!(out.results[3].ipv4_unlock, Some(UnlockMode::Dns));
     assert_eq!(out.results[3].ipv6_unlock, Some(UnlockMode::Native));
 }
+
+#[tokio::test]
+async fn tiktok_base_url_explore_fallback_promotes_200_wait_shell_to_idc_and_keeps_503_as_yes() {
+    struct TiktokFallbackHttp {
+        home: Result<(u16, &'static [u8]), HttpError>,
+        seen: Mutex<Vec<String>>,
+    }
+
+    impl HttpClient for TiktokFallbackHttp {
+        fn send<'a>(&'a self, request: &'a HttpRequest) -> HttpFuture<'a> {
+            Box::pin(async move {
+                self.seen.lock().expect("lock").push(request.url.clone());
+                if request.url.ends_with("/tiktok/check") {
+                    return match &self.home {
+                        Ok((status, body)) => Ok(HttpResponse {
+                            status: *status,
+                            final_url: request.url.clone(),
+                            headers: Vec::new(),
+                            body: body.to_vec(),
+                        }),
+                        Err(err) => Err(err.clone()),
+                    };
+                }
+                if request.url.ends_with("/tiktok/explore") {
+                    return Ok(HttpResponse {
+                        status: 200,
+                        final_url: request.url.clone(),
+                        headers: Vec::new(),
+                        body: br#"{"__DEFAULT_SCOPE__":{"webapp.app-context":{"region":"SG"}}}"#
+                            .to_vec(),
+                    });
+                }
+                Err(HttpError::Transport(format!("unexpected {}", request.url)))
+            })
+        }
+    }
+
+    let plugin = Media {
+        groups: Vec::new(),
+        services: vec!["tiktok".to_owned()],
+        base_url: Some("http://127.0.0.1:18080".to_owned()),
+    };
+
+    let idc_http = Arc::new(TiktokFallbackHttp {
+        home: Ok((200, b"<html><body>Please wait...</body></html>")),
+        seen: Mutex::new(Vec::new()),
+    });
+    let (idc_ctx, _, _) = make_context(true, false, Arc::clone(&idc_http) as Arc<dyn HttpClient>);
+    let idc_out = plugin
+        .run(&idc_ctx)
+        .await
+        .expect("200 shell fallback succeeds");
+    assert_eq!(idc_out.results.len(), 1);
+    assert_eq!(idc_out.results[0].ipv4, Some(Verdict::idc_in("SG")));
+    assert_eq!(
+        *idc_http.seen.lock().expect("lock"),
+        [
+            "http://127.0.0.1:18080/tiktok/check",
+            "http://127.0.0.1:18080/tiktok/explore",
+        ]
+    );
+
+    let transient_http = Arc::new(TiktokFallbackHttp {
+        home: Ok((503, b"Service Unavailable")),
+        seen: Mutex::new(Vec::new()),
+    });
+    let (transient_ctx, _, _) = make_context(
+        true,
+        false,
+        Arc::clone(&transient_http) as Arc<dyn HttpClient>,
+    );
+    let transient_out = plugin
+        .run(&transient_ctx)
+        .await
+        .expect("503 fallback succeeds");
+    assert_eq!(transient_out.results.len(), 1);
+    assert_eq!(transient_out.results[0].ipv4, Some(Verdict::yes_in("SG")));
+    assert_eq!(
+        *transient_http.seen.lock().expect("lock"),
+        [
+            "http://127.0.0.1:18080/tiktok/check",
+            "http://127.0.0.1:18080/tiktok/explore",
+        ]
+    );
+
+    let transport_http = Arc::new(TiktokFallbackHttp {
+        home: Err(HttpError::Transport("connection reset".to_owned())),
+        seen: Mutex::new(Vec::new()),
+    });
+    let (transport_ctx, _, _) = make_context(
+        true,
+        false,
+        Arc::clone(&transport_http) as Arc<dyn HttpClient>,
+    );
+    let transport_out = plugin
+        .run(&transport_ctx)
+        .await
+        .expect("transport fallback succeeds");
+    assert_eq!(transport_out.results.len(), 1);
+    assert_eq!(transport_out.results[0].ipv4, Some(Verdict::yes_in("SG")));
+    assert_eq!(
+        *transport_http.seen.lock().expect("lock"),
+        [
+            "http://127.0.0.1:18080/tiktok/check",
+            "http://127.0.0.1:18080/tiktok/explore",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn prime_video_probe_follows_js_escaped_storefront_and_blocks_ssrf_domains() {
+    struct PrimeStorefrontHttp {
+        landing_body: &'static [u8],
+        seen: Mutex<Vec<String>>,
+    }
+
+    impl HttpClient for PrimeStorefrontHttp {
+        fn send<'a>(&'a self, request: &'a HttpRequest) -> HttpFuture<'a> {
+            Box::pin(async move {
+                self.seen.lock().expect("lock").push(request.url.clone());
+                if request.url == "https://www.primevideo.com/" {
+                    return Ok(HttpResponse {
+                        status: 200,
+                        final_url: request.url.clone(),
+                        headers: Vec::new(),
+                        body: self.landing_body.to_vec(),
+                    });
+                }
+                if request.url == "https://www.amazon.co.jp/gp/video/storefront" {
+                    return Ok(HttpResponse {
+                        status: 200,
+                        final_url: request.url.clone(),
+                        headers: Vec::new(),
+                        body: br#"<div class="av-retail"></div>"#.to_vec(),
+                    });
+                }
+                Err(HttpError::Transport(format!("unexpected {}", request.url)))
+            })
+        }
+    }
+
+    let js_http = Arc::new(PrimeStorefrontHttp {
+        landing_body:
+            br#"<script>{"url":"https://www.amazon.co.jp/gp/video/storefront\""}</script>"#,
+        seen: Mutex::new(Vec::new()),
+    });
+    let (js_ctx, _, _) = make_context(true, false, Arc::clone(&js_http) as Arc<dyn HttpClient>);
+    let js_verdict =
+        (plugin_ip::media::platforms::prime_video::SPEC.probe)(&js_ctx, IpFamily::Ipv4, None).await;
+    assert_eq!(js_verdict, Verdict::yes_in("JP"));
+    assert_eq!(
+        *js_http.seen.lock().expect("lock"),
+        [
+            "https://www.primevideo.com/",
+            "https://www.amazon.co.jp/gp/video/storefront",
+        ]
+    );
+
+    let rogue_http = Arc::new(PrimeStorefrontHttp {
+        landing_body: br#"<a href="https://www.amazon.attacker.example/gp/video/storefront">x</a>"#,
+        seen: Mutex::new(Vec::new()),
+    });
+    let (rogue_ctx, _, _) =
+        make_context(true, false, Arc::clone(&rogue_http) as Arc<dyn HttpClient>);
+    let rogue_verdict =
+        (plugin_ip::media::platforms::prime_video::SPEC.probe)(&rogue_ctx, IpFamily::Ipv4, None)
+            .await;
+    assert_eq!(
+        rogue_verdict,
+        Verdict::Unexpected("missing currentTerritory".to_owned())
+    );
+    assert_eq!(
+        *rogue_http.seen.lock().expect("lock"),
+        ["https://www.primevideo.com/"],
+        "rogue storefront domain must never be fetched"
+    );
+}
