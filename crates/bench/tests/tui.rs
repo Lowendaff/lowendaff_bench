@@ -853,14 +853,14 @@ fn disabling_items_clears_sub_selections_and_editing_sub_options_re_enables_bidi
         .iter()
         .position(|item| item.id == "ip.media")
         .unwrap();
-    for field in 1..=5 {
+    for field in 1..=7 {
         cfg.activate_item_field(media_idx, field);
     }
     assert_eq!(
         cfg.plugin_settings()["ip.media"],
         serde_json::json!({ "groups": ["all"] })
     );
-    cfg.apply_item_edit(media_idx, 7, " netflix , youtube ")
+    cfg.apply_item_edit(media_idx, 9, " netflix , youtube ")
         .unwrap();
     assert_eq!(
         cfg.plugin_settings()["ip.media"],
@@ -869,13 +869,13 @@ fn disabling_items_clears_sub_selections_and_editing_sub_options_re_enables_bidi
     cfg.activate_item_field(media_idx, 0); // master disable -> clears services
     assert!(!cfg.items[media_idx].enabled);
     assert!(!cfg.plugin_settings().contains_key("ip.media"));
-    cfg.apply_item_edit(media_idx, 7, "disney").unwrap();
+    cfg.apply_item_edit(media_idx, 9, "disney").unwrap();
     assert!(cfg.items[media_idx].enabled);
     assert_eq!(
         cfg.plugin_settings()["ip.media"],
         serde_json::json!({ "services": ["disney"] })
     );
-    cfg.activate_item_field(media_idx, 6); // check `all` -> clears services
+    cfg.activate_item_field(media_idx, 8); // check `all` -> clears services
     assert_eq!(
         cfg.plugin_settings()["ip.media"],
         serde_json::json!({ "groups": ["all"] })

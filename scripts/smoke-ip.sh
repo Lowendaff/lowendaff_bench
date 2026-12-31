@@ -62,7 +62,7 @@ PAYLOADS = {
     "dbip": (200, b'{"countryCode":"US"}'),
     "ipwhois": (
         200,
-        b'{"success":true,"country_code":"US","connection":{"asn":64500,"org":"Smoke Host"}}',
+        b'{"success":true,"country_code":"US","connection":{"asn":64500,"org":"Smoke Host","type":"hosting","rir":"arin"}}',
     ),
 }
 

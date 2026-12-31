@@ -288,11 +288,13 @@ sudo ./lowendaff-bench --all --socks5-proxy socks5h://127.0.0.1:1080 --download-
 | | `international` | Global Tier-1 backbones, Telegram data centers, AWS, and Google Cloud nodes |
 | | `all` | Every route target above (73 targets in total) |
 | `--media-groups` | `global` | Global platforms (Netflix, YouTube Premium, Disney+, Prime Video, Spotify, TikTok, etc.) |
-| | `asia` | Asian platforms (Bilibili HK/MO/TW, Bahamut, Abema, U-NEXT, TVer, Viu, etc.) |
+| | `asia` | Asian platforms (Bilibili HK/MO/TW, iQIYI, Bahamut, Abema, U-NEXT, TVer, Viu, etc.) |
 | | `europe` | European platforms (BBC iPlayer, ITVX, Channel 4, Canal+, ZDF, France TV, RAI Play, etc.) |
 | | `americas` | North & Latin American platforms (Hulu, Max, Peacock, Paramount+, Starz, Crave, etc.) |
-| | `oceania` | Australian & New Zealand platforms (Stan, 9Now, 7plus, ABC iview, TVNZ+, etc.) |
-| | `all` | All 68 platforms across all five regions (default) |
+| | `oceania` | Australian & New Zealand platforms (Stan, Binge, 9Now, 7plus, ABC iview, TVNZ+, etc.) |
+| | `ai` | Conversational & generative AI platforms (ChatGPT Web/App, Claude, Google Gemini, Grok, Meta AI) |
+| | `web` | Search & community IP-reputation checks (Google Search CAPTCHA, Reddit, Wikipedia sandbox editability) |
+| | `all` | All 77 services across all seven groups (default) |
 | `--countries` | Two-letter country code *(e.g. `US`, `JP`, `DE`, `SG`, `GB`)* | Test all public `iperf3` servers in the selected countries (case-insensitive) |
 | | `all` | Test every public server in the server list |
 | `--taier` | `<place>[:<op>[+<op>...]]` *(e.g. `beijing:cu`, `guangdong/shenzhen:ct+cm`, `jiangsu:ct`, `all:cm`)* | Fine-grained per-city / per-province carrier selection (`ct`/`telecom`, `cu`/`unicom`, `cm`/`mobile`, `edu`/`cernet`, `cbn`, `other`, `all`) |
@@ -334,7 +336,7 @@ Then it executes up to 17 test items in deterministic registry order:
 | `network` | `network.trace`<br>Route tracing | Servers with raw sockets | Traces hop-by-hop ICMP routes (`Hop`, `Address`, `ASN`, `Network`, `Place`, `Latency`) to nearest YouTube/Netflix caches, Chinese carriers, and global backbones with IX tagging | [`docs/network.md`](docs/network.md) |
 | `network` | `network.bgp`<br>BGP paths | Servers with a public IP | Queries global RIS route collectors for your announced prefix, RPKI status, and upstream carriers, providing an unlisted `imageupload.app` SVG topology link in `text` mode, a Mermaid flowchart in Markdown, and standalone SVG markup in JSON | [`docs/network.md`](docs/network.md) |
 | `ip` | `ip.quality`<br>IP reputation | Servers with a public IP | Cross-checks 10 IP intelligence and GeoIP sources to show RIR registry allocation, per-provider geolocation, datacenter vs residential usage, fraud/risk indicators, open ports, 25 spam blacklists, and port-25 mail reachability | [`docs/ip.md`](docs/ip.md) |
-| `ip` | `ip.media`<br>Streaming unlock | Servers with internet | Tests direct IPv4/IPv6 access across 68 streaming and online services in 5 world regions (Netflix, Disney+, YouTube, BBC iPlayer, Bahamut, Abema, etc.) and reports the unlocked region | [`docs/ip.md`](docs/ip.md) |
+| `ip` | `ip.media`<br>Streaming & AI unlock | Servers with internet | Tests direct IPv4/IPv6 access across 77 streaming, AI, and web services in 7 groups (Netflix, Disney+, YouTube, TikTok IDC, ChatGPT Web/App, Claude, Gemini, Wikipedia editability, etc.) and reports the unlocked region | [`docs/ip.md`](docs/ip.md) |
 | `cpu` | `cpu.bench`<br>CPU benchmarks | All servers *(per-suite checks)* | Runs selectable CPU sub-suites (`--cpu-bench`): default `sysbench`, `7zip`, `unixbench`, `hpl`, `passmark`, and `geekbench`, plus opt-in `x86_64` `ycruncher` and `prime95` torture checks | [`docs/cpu.md`](docs/cpu.md) |
 
 ## Live Benchmark Archive

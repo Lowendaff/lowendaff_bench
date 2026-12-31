@@ -395,7 +395,7 @@ impl TuiWords for English {
     }
 
     fn tui_default_media_note(&self) -> &'static str {
-        "Unchecked regions = all 5 world regions."
+        "Unchecked groups = all 7 regional, AI & web groups."
     }
 
     fn tui_masked(&self) -> &'static str {

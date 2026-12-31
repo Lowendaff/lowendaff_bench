@@ -26,12 +26,7 @@ pub fn probe<'a>(
 ) -> ProbeFuture<'a> {
     Box::pin(async move {
         let url = |real: &str| parse::endpoint(base_url, SPEC.id, "check", real);
-        let req = HttpRequest::post(
-            family,
-            url("https://auth.streamotion.com.au/oauth/token"),
-            br#"{"client_id":"check","grant_type":"password"}"#.to_vec(),
-        )
-        .with_header("content-type", "application/json");
+        let req = HttpRequest::get(family, url("https://auth.streamotion.com.au/"));
         match parse::send(ctx, req).await {
             Ok(res) => parse(&res),
             Err(verdict) => verdict,
@@ -46,7 +41,7 @@ pub fn parse(response: &HttpResponse) -> Verdict {
         return early;
     }
     match response.status {
-        200 | 400 | 401 => Verdict::yes_in("AU"),
+        200 | 301 | 302 | 400 | 401 => Verdict::yes_in("AU"),
         403 | 451 => Verdict::no(),
         status => Verdict::Unexpected(format!("HTTP {status}")),
     }

@@ -43,19 +43,38 @@ pub fn parse(response: &HttpResponse) -> Verdict {
     if matches!(response.status, 403 | 451) {
         return Verdict::no();
     }
+    if response
+        .final_url
+        .to_ascii_lowercase()
+        .contains("unavailable")
+    {
+        return Verdict::no();
+    }
     if let Some(loc) = response.header("location")
         && loc.to_ascii_lowercase().contains("unavailable")
     {
         return Verdict::no();
     }
-    let Some(territory) = response
-        .header("x-skyott-territory")
-        .and_then(parse::country_code)
-    else {
+    if let Some(raw) = response.header("x-skyott-territory")
+        && let Some(territory) = parse::country_code(raw)
+    {
+        if matches!(response.status, 200 | 301 | 302) {
+            return Verdict::yes_in(territory);
+        }
+        return Verdict::Unexpected(format!("HTTP {}", response.status));
+    }
+    if response.status == 200 {
+        let lower = response.text().to_ascii_lowercase();
+        if lower.contains("unavailable in your") || lower.contains("not available in your") {
+            return Verdict::no();
+        }
+        if lower.contains("peacock") {
+            return Verdict::yes_in("US");
+        }
         return parse::no_region();
-    };
-    if matches!(response.status, 200 | 301 | 302) {
-        return Verdict::yes_in(territory);
+    }
+    if (300..400).contains(&response.status) {
+        return parse::no_region();
     }
     Verdict::Unexpected(format!("HTTP {}", response.status))
 }

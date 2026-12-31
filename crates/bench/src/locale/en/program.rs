@@ -172,7 +172,7 @@ impl ProgramWords for English {
     }
 
     fn help_media_groups(&self) -> String {
-        "Regional groups for ip.media: comma-separated global, asia, europe, americas, oceania, \
+        "Groups for ip.media: comma-separated global, asia, europe, americas, oceania, ai, web, \
          or all"
             .to_owned()
     }

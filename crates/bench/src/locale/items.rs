@@ -577,6 +577,15 @@ pub trait MediaWords {
     /// Cell text when only originals are available, optionally in `region` and with `unlock`
     /// (`"native"` or `"dns"`).
     fn media_originals(&self, region: Option<&str>, unlock: Option<&str>) -> String;
+    /// Cell text when only web browser access is available, optionally in `region` and with
+    /// `unlock` (`"native"` or `"dns"`).
+    fn media_web_only(&self, region: Option<&str>, unlock: Option<&str>) -> String;
+    /// Cell text when only mobile app access is available, optionally in `region` and with
+    /// `unlock` (`"native"` or `"dns"`).
+    fn media_app_only(&self, region: Option<&str>, unlock: Option<&str>) -> String;
+    /// Cell text when unlocked with datacenter session tagging (`IDC`), optionally in `region` and
+    /// with `unlock` (`"native"` or `"dns"`).
+    fn media_idc(&self, region: Option<&str>, unlock: Option<&str>) -> String;
     /// Cell text for a non-unlocked outcome.
     fn media_cell(&self, cell: MediaCell, ipv6: bool) -> &'static str;
     /// Note below a regional table for an unexpected HTTP or parse error.
@@ -613,6 +622,10 @@ pub enum MediaCell {
     ComingSoon,
     /// Proxy or VPN detected by the service.
     ProxyDetected,
+    /// Challenged by an anti-abuse CAPTCHA page (such as Google Search `/sorry/`).
+    Captcha,
+    /// Read-only browsing works, while anonymous editing is IP-range blocked (Wikipedia).
+    EditBlocked,
     /// Blocked by an anti-bot challenge or WAF.
     BlockedWaf,
     /// Rate limited (`HTTP 429`).

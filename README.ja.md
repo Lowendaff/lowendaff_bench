@@ -227,11 +227,13 @@ sudo ./lowendaff-bench --all --socks5-proxy socks5h://127.0.0.1:1080 --download-
 | | `international` | 国際 Tier-1 バックボーン、Telegram DC、AWS、Google Cloud 拠点 |
 | | `all` | 上記すべての経路ターゲット（計 73 カ所） |
 | `--media-groups` | `global` | 世界共通の主要サービス（Netflix、YouTube Premium、Disney+、Prime Video、Spotify、TikTok など） |
-| | `asia` | アジア圏のサービス（Abema、U-NEXT、TVer、Bilibili 港澳台、Bahamut、Viu など） |
+| | `asia` | アジア圏のサービス（Abema、U-NEXT、TVer、iQIYI、Bilibili 港澳台、Bahamut、Viu など） |
 | | `europe` | 欧州圏のサービス（BBC iPlayer、ITVX、Channel 4、Canal+、ZDF、France TV、RAI Play など） |
 | | `americas` | 北米・中南米圏のサービス（Hulu、Max、Peacock、Paramount+、Starz、Crave など） |
-| | `oceania` | オセアニア圏のサービス（Stan、9Now、7plus、ABC iview、TVNZ+ など） |
-| | `all` | 全 5 地域・合計 68 サービスすべてを確認（既定） |
+| | `oceania` | オセアニア圏のサービス（Stan、Binge、9Now、7plus、ABC iview、TVNZ+ など） |
+| | `ai` | AI サービス（ChatGPT Web/App、Claude、Google Gemini、Grok、Meta AI） |
+| | `web` | Web・コミュニティ制限判定（Google Search CAPTCHA、Reddit、Wikipedia 編集可否） |
+| | `all` | 全 7 グループ・合計 77 サービスすべてを確認（既定） |
 | `--countries` | 2 文字の国コード *（例：`JP`, `US`, `DE`, `SG`, `GB`）* | 指定した国の公開 `iperf3` サーバーすべてで速度を測定（大文字・小文字不問） |
 | | `all` | サーバー一覧にあるすべての公開 `iperf3` サーバーで測定 |
 | `--taier` | `<拠点>[:<キャリア>[+<キャリア>...]]` *（例：`beijing:cu`, `guangdong/shenzhen:ct+cm`, `jiangsu:ct`, `all:cm`）* | 直轄市・`省/都市`・省単位でキャリア（`ct`/`cu`/`cm`/`edu`/`cbn`/`other`/`all`）を組み合わせて指定 |
@@ -265,7 +267,7 @@ sudo ./lowendaff-bench --all --socks5-proxy socks5h://127.0.0.1:1080 --download-
 | `network` | `network.trace`<br>ネットワーク経路追跡 | Raw ソケット対応環境 | YouTube / Netflix キャッシュや中国主要キャリア、海外バックボーンまでの経路を一跳びずつ追跡し、`ASN` とキャリア名を分けた 6 列表示（IX 注記付き）で直通か迂回ルートかを可視化します | [`docs/network.md`](docs/network.md) |
 | `network` | `network.bgp`<br>BGP 経路トポロジー | グローバル IP 保有機 | 世界の BGP 収集拠点から広告プレフィックス・RPKI 状態・直接の上流キャリアを取得し、`text` 形式では限定公開の `imageupload.app` SVG トポロジー URL、Markdown では Mermaid 図、JSON ではスタンドアロン SVG コードを出力します | [`docs/network.md`](docs/network.md) |
 | `ip` | `ip.quality`<br>IP 品質・リスク診断 | グローバル IP 保有機 | 10 の評価・位置情報ソースを照合し、RIR レジストリ情報、ソース別 GeoIP 結果、データセンター / 家庭用回線の区分、不正リスク、公開ポート、25 種のブラックリスト、25 番メールポートの疎通を診断します | [`docs/ip.md`](docs/ip.md) |
-| `ip` | `ip.media`<br>動画配信サービス判定 | 通信可能な環境 | 世界 5 地域・計 68 の動画配信・オンラインサービス（Netflix、Disney+、YouTube、Abema、U-NEXT、TVer など）にどこまで対応しているかと判定地域を表示します | [`docs/ip.md`](docs/ip.md) |
+| `ip` | `ip.media`<br>配信・AI サービス判定 | 通信可能な環境 | 世界 5 地域・AI・Web の計 7 グループ 77 サービス（Netflix、Disney+、YouTube、TikTok IDC、ChatGPT Web/App、Claude、Gemini、Wikipedia 編集制限など）の対応状況と判定地域を表示します | [`docs/ip.md`](docs/ip.md) |
 | `cpu` | `cpu.bench`<br>CPU 統合ベンチマーク | 全サーバー *（スイート別判定）* | 8 種の選択式 CPU サブスイート（`--cpu-bench`）を実行：既定の `sysbench`・`7zip`・`unixbench`・`hpl`・`passmark`・`geekbench` に加え、`x86_64` 向けの `ycruncher` や `prime95` 負荷テストにも対応します | [`docs/cpu.md`](docs/cpu.md) |
 
 ## 公開ベンチマークアーカイブ

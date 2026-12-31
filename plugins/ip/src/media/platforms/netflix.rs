@@ -38,7 +38,8 @@ pub fn probe<'a>(
                 "https://www.netflix.com/title/81280792",
             ),
         )
-        .with_redirect(follow);
+        .with_redirect(follow)
+        .with_max_bytes(512 * 1024);
         let original_req = HttpRequest::get(
             family,
             parse::endpoint(
@@ -48,7 +49,8 @@ pub fn probe<'a>(
                 "https://www.netflix.com/title/80018499",
             ),
         )
-        .with_redirect(follow);
+        .with_redirect(follow)
+        .with_max_bytes(512 * 1024);
         let (licensed, original) = tokio::join!(ctx.probe(&licensed_req), ctx.probe(&original_req));
         match (licensed, original) {
             (Ok(lic), Ok(orig)) => parse(&lic, &orig),
@@ -124,10 +126,37 @@ fn extract_region(response: &HttpResponse) -> Option<String> {
         ("\\\"country\\\":\\\"", "\\\""),
         ("\\x22country\\x22:\\x22", "\\x22"),
     ] {
-        if let Some(code) = parse::extract_between(&body, start, end).and_then(parse::country_code)
+        if let Some(raw) = parse::extract_between(&body, start, end)
+            && let Some(code) = parse::country_code(raw)
+        {
+            return Some(code);
+        }
+    }
+    for (start, end) in [
+        ("property=\"og:locale\" content=\"", "\""),
+        ("property='og:locale' content='", "'"),
+        ("?locale=", "\""),
+        ("?locale=", "&"),
+        ("&locale=", "\""),
+    ] {
+        if let Some(raw) = parse::extract_between(&body, start, end)
+            && let Some(code) = locale_country(raw)
         {
             return Some(code);
         }
     }
     None
+}
+
+fn locale_country(raw: &str) -> Option<String> {
+    let clean = raw
+        .trim()
+        .split(['"', '\'', '&', '/', '?'])
+        .next()
+        .unwrap_or_default();
+    let subtag = clean.rsplit(['-', '_']).next()?;
+    if subtag.len() == clean.len() {
+        return None;
+    }
+    parse::country_code(subtag)
 }

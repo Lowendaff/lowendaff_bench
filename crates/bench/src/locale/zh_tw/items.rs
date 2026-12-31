@@ -1090,6 +1090,8 @@ impl MediaWords for TraditionalChinese {
             "europe" => "歐洲地區",
             "americas" => "美洲地區",
             "oceania" => "大洋洲地區",
+            "ai" => "AI 平台",
+            "web" => "搜尋與社群風控",
             _ => "其他地區",
         }
     }
@@ -1126,12 +1128,56 @@ impl MediaWords for TraditionalChinese {
         }
     }
 
+    fn media_web_only(&self, region: Option<&str>, unlock: Option<&str>) -> String {
+        let mode = match unlock {
+            Some("native") => Some("原生"),
+            Some("dns") => Some("DNS"),
+            _ => None,
+        };
+        match (region, mode) {
+            (Some(reg), Some(how)) => format!("僅網頁端 ({reg}, {how})"),
+            (Some(reg), None) => format!("僅網頁端 ({reg})"),
+            (None, Some(how)) => format!("僅網頁端 ({how})"),
+            (None, None) => "僅網頁端".to_owned(),
+        }
+    }
+
+    fn media_app_only(&self, region: Option<&str>, unlock: Option<&str>) -> String {
+        let mode = match unlock {
+            Some("native") => Some("原生"),
+            Some("dns") => Some("DNS"),
+            _ => None,
+        };
+        match (region, mode) {
+            (Some(reg), Some(how)) => format!("僅用戶端 ({reg}, {how})"),
+            (Some(reg), None) => format!("僅用戶端 ({reg})"),
+            (None, Some(how)) => format!("僅用戶端 ({how})"),
+            (None, None) => "僅用戶端".to_owned(),
+        }
+    }
+
+    fn media_idc(&self, region: Option<&str>, unlock: Option<&str>) -> String {
+        let mode = match unlock {
+            Some("native") => Some("原生"),
+            Some("dns") => Some("DNS"),
+            _ => None,
+        };
+        match (region, mode) {
+            (Some(reg), Some(how)) => format!("解鎖 ({reg}, IDC, {how})"),
+            (Some(reg), None) => format!("解鎖 ({reg}, IDC)"),
+            (None, Some(how)) => format!("解鎖 (IDC, {how})"),
+            (None, None) => "解鎖 (IDC)".to_owned(),
+        }
+    }
+
     fn media_cell(&self, cell: MediaCell, ipv6: bool) -> &'static str {
         match cell {
             MediaCell::No => "未解鎖",
             MediaCell::NoChina => "不可用 (CN)",
             MediaCell::ComingSoon => "即將推出",
             MediaCell::ProxyDetected => "未解鎖 (偵測代理)",
+            MediaCell::Captcha => "需人機驗證 (CAPTCHA)",
+            MediaCell::EditBlocked => "唯讀 (IP 段禁編)",
             MediaCell::BlockedWaf => "遭攔截 (WAF)",
             MediaCell::RateLimited => "請求限流",
             MediaCell::NoAddress => {

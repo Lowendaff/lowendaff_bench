@@ -674,12 +674,17 @@ fn media_cell(
     match verdict {
         Verdict::Yes { region } => words.media_yes(region.as_deref(), mode_code),
         Verdict::OriginalsOnly { region } => words.media_originals(region.as_deref(), mode_code),
+        Verdict::WebOnly { region } => words.media_web_only(region.as_deref(), mode_code),
+        Verdict::AppOnly { region } => words.media_app_only(region.as_deref(), mode_code),
+        Verdict::Idc { region } => words.media_idc(region.as_deref(), mode_code),
         Verdict::No { restriction } => {
             let kind = match restriction {
                 None => MediaCell::No,
                 Some(Restriction::ChinaMainland) => MediaCell::NoChina,
                 Some(Restriction::ComingSoon) => MediaCell::ComingSoon,
                 Some(Restriction::ProxyDetected) => MediaCell::ProxyDetected,
+                Some(Restriction::Captcha) => MediaCell::Captcha,
+                Some(Restriction::EditBlocked) => MediaCell::EditBlocked,
             };
             words.media_cell(kind, ipv6).to_owned()
         }

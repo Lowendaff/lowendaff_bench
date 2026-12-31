@@ -7,6 +7,7 @@ use bench_api::IpFamily;
 
 use super::super::parse;
 use super::super::result::Output;
+use super::super::result::Restriction;
 use super::super::result::Verdict;
 use super::Platform;
 use super::ProbeFuture;
@@ -28,11 +29,18 @@ pub fn probe<'a>(
         let url = |real: &str| parse::endpoint(base_url, SPEC.id, "check", real);
         let req = HttpRequest::post(
             family,
-            url("https://gizmo.rakuten.tv/v3/me/start?classification_id=5&device_identifier=web"),
+            url(concat!(
+                "https://gizmo.rakuten.tv/v3/me/start?device_identifier=web",
+                "&device_stream_audio_quality=2.0&device_stream_hdr_type=NONE",
+                "&device_stream_video_quality=FHD"
+            )),
             concat!(
-                r#"{"affiliate_code":"","av1_support":false,"#,
-                r#""device_serial":"00000000-0000-4000-8000-000000000000","#,
-                r#""player":"web:PD-NONE"}"#
+                r#"{"device_identifier":"web","device_metadata":{"app_version":"v5.5.22","#,
+                r#""audio_quality":"2.0","brand":"chrome","firmware":"XX.XX.XX","hdr":false,"#,
+                r#""model":"GENERIC","os":"Android OS","sdk":"112.0.0","#,
+                r#""serial_number":"not implemented","trusted_uid":false,"#,
+                r#""uid":"00000000-0000-4000-8000-000000000000","video_quality":"FHD","#,
+                r#""year":1970},"ifa_id":"00000000-0000-4000-8000-000000000000"}"#
             )
             .as_bytes()
             .to_vec(),
@@ -51,6 +59,15 @@ pub fn parse(response: &HttpResponse) -> Verdict {
     if let Some(early) = parse::gate(response) {
         return early;
     }
+    let lower_body = response.text().to_ascii_lowercase();
+    if lower_body.contains("forbidden_vpn") {
+        return Verdict::No {
+            restriction: Some(Restriction::ProxyDetected),
+        };
+    }
+    if response.status == 406 {
+        return Verdict::BlockedWaf;
+    }
     if matches!(response.status, 403 | 451) {
         return Verdict::no();
     }
@@ -63,14 +80,13 @@ pub fn parse(response: &HttpResponse) -> Verdict {
             Some(_) => true,
         };
         if has_errors {
-            let lower = response.text().to_ascii_lowercase();
             let geo_err = response.status == 200
-                || lower.contains("forbidden")
-                || lower.contains("market")
-                || lower.contains("country")
-                || lower.contains("geo")
-                || lower.contains("not_available")
-                || lower.contains("unavailable");
+                || lower_body.contains("forbidden")
+                || lower_body.contains("market")
+                || lower_body.contains("country")
+                || lower_body.contains("geo")
+                || lower_body.contains("not_available")
+                || lower_body.contains("unavailable");
             return if geo_err {
                 Verdict::no()
             } else {

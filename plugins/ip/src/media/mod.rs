@@ -27,11 +27,11 @@ pub use result::Settings;
 pub use result::UnlockMode;
 pub use result::Verdict;
 
-/// Streaming media unlock plugin, configured from `[plugins."ip.media"]`.
+/// Streaming, AI, and web unlock plugin, configured from `[plugins."ip.media"]`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Media {
-    /// Continent groups to probe (`global`, `asia`, `europe`, `americas`, `oceania`, `all`).
+    /// Groups to probe (`global`, `asia`, `europe`, `americas`, `oceania`, `ai`, `web`, `all`).
     pub groups: Vec<Choice>,
     /// Specific service ids to probe; wins over `groups` when non-empty.
     pub services: Vec<String>,

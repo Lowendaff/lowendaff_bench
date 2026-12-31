@@ -35,6 +35,10 @@ RESPONSES = {
     "/starz/token": (200, b"PLAYAUTH1.0 token"),
     "/starz/check": (200, b'{"isAllowedCountry":true,"country":"US"}'),
     "/stan/check": (403, b'{"errors":["StreamCo.Concurrency.GeoBlocked"]}'),
+    "/chatgpt/trace": (200, b"fl=1\nloc=US\n"),
+    "/chatgpt/web": (200, b"<title>ChatGPT</title>"),
+    "/chatgpt/ios": (200, b'{"status":"normal","message":null}'),
+    "/wikipedia/check": (200, b'{"query":{"pages":{"1":{"actions":{"edit":[]}}}}}'),
 }
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -80,7 +84,8 @@ tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
 jq --arg base "http://127.0.0.1:$port" \
     '. + {"ip.media": {
-        services: ["netflix", "abema", "bbc-iplayer", "starz", "stan"], base_url: $base
+        services: ["netflix", "abema", "bbc-iplayer", "starz", "stan", "chatgpt", "wikipedia"],
+        base_url: $base
     }}' "$overrides" > "$tmp"
 mv "$tmp" "$overrides"
 echo "smoke-media: media server listens on 127.0.0.1:$port; $overrides updated"

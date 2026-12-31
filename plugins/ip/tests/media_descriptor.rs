@@ -44,10 +44,12 @@ fn descriptor_applies_to_every_platform_needs_any_network_and_uses_no_external_t
 #[test]
 fn continent_rosters_have_unique_valid_ids_and_expected_counts() {
     assert_eq!(platforms::GLOBAL.len(), 12);
-    assert_eq!(platforms::ASIA.len(), 24);
+    assert_eq!(platforms::ASIA.len(), 25);
     assert_eq!(platforms::EUROPE.len(), 14);
     assert_eq!(platforms::AMERICAS.len(), 10);
     assert_eq!(platforms::OCEANIA.len(), 8);
+    assert_eq!(platforms::AI.len(), 5);
+    assert_eq!(platforms::WEB.len(), 3);
 
     let mut ids = BTreeSet::new();
     let mut names = BTreeSet::new();
@@ -69,13 +71,13 @@ fn continent_rosters_have_unique_valid_ids_and_expected_counts() {
         }
     }
 
-    assert_eq!(total, 68);
+    assert_eq!(total, 77);
 }
 
 #[test]
 fn plan_orchestrates_by_continent_lets_services_win_and_tracks_unknown_ids() {
     let all = measure::plan(&[], &[]);
-    assert_eq!(all.scheduled.len(), 68);
+    assert_eq!(all.scheduled.len(), 77);
     assert!(all.unknown.is_empty());
 
     let mut last_group = Group::Global;
@@ -92,8 +94,17 @@ fn plan_orchestrates_by_continent_lets_services_win_and_tracks_unknown_ids() {
     assert_eq!(oceania.scheduled.len(), 8);
     assert!(oceania.scheduled.iter().all(|s| s.group == Group::Oceania));
 
+    let ai_and_web = measure::plan(&[Choice::Ai, Choice::Web], &[]);
+    assert_eq!(ai_and_web.scheduled.len(), 8);
+    assert!(
+        ai_and_web
+            .scheduled
+            .iter()
+            .all(|s| matches!(s.group, Group::Ai | Group::Web))
+    );
+
     let every = measure::plan(&[Choice::Oceania, Choice::All], &[]);
-    assert_eq!(every.scheduled.len(), 68);
+    assert_eq!(every.scheduled.len(), 77);
 
     let picked = measure::plan(
         &[Choice::Oceania],

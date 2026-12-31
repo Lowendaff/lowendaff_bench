@@ -67,7 +67,7 @@ fn provider_dnsbl_and_mail_rosters_have_unique_ids_and_names() {
         assert!(zones.insert(z.zone), "duplicate zone {}", z.zone);
     }
 
-    assert_eq!(mail::PROVIDERS.len(), 8);
+    assert_eq!(mail::PROVIDERS.len(), 10);
     let mut mail_ids = BTreeSet::new();
     for m in mail::PROVIDERS {
         assert!(mail_ids.insert(m.id));

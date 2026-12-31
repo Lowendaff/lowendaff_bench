@@ -103,6 +103,33 @@ fn all_nine_provider_modules_parse_scores_identities_flags_and_waf_gates() {
     );
     assert!(scam_data.flags.contains(&(RiskFactor::Vpn, false)));
     assert!(scam_data.flags.contains(&(RiskFactor::Datacenter, true)));
+    assert_eq!(scam_data.company_usage, Some(UsageType::Hosting));
+
+    let scam_res = response(
+        200,
+        &[],
+        concat!(
+            r#"<pre>{"ip":"198.51.100.9","score":"0","risk":"low"}</pre>"#,
+            "<tr><th>Hostname</th><td>n/a</td></tr>",
+            "<tr><th>ASN</th><td>7922</td></tr>",
+            "<tr><th>ISP Name</th><td><a href=\"/ip/isp/x\">Example Cable</a></td></tr>",
+            "<tr><th>Organization Name</th><td>Example &amp; Co.</td></tr>",
+            "<tr><th>Connection type</th><td>cable</td></tr>",
+            "<tr><th>Datacenter</th><td><div class=\"risk stretch no\">No</div></td></tr>",
+            "<tr><th>Residential Proxy</th><td><div class=\"risk yes\">Yes</div></td></tr>"
+        ),
+    );
+    let scam_res_data = scamalytics::parse(&scam_res).expect("scamalytics operator rows");
+    assert_eq!(scam_res_data.asn, Some(7922));
+    assert_eq!(scam_res_data.org.as_deref(), Some("Example & Co."));
+    assert_eq!(scam_res_data.hostname, None);
+    assert_eq!(scam_res_data.company_usage, Some(UsageType::Residential));
+    assert!(
+        scam_res_data
+            .flags
+            .contains(&(RiskFactor::Datacenter, false))
+    );
+    assert!(scam_res_data.flags.contains(&(RiskFactor::Proxy, true)));
 
     let scam_waf = response(403, &[("cf-mitigated", "challenge")], "");
     assert_eq!(
@@ -257,7 +284,8 @@ fn all_nine_provider_modules_parse_scores_identities_flags_and_waf_gates() {
         concat!(
             r#"{"success":true,"country_code":"SG","city":"Singapore","region":"Central","#,
             r#""timezone":{"id":"Asia/Singapore"},"#,
-            r#""connection":{"asn":13335,"org":"","isp":"Cloudflare"}}"#
+            r#""connection":{"asn":13335,"org":"","isp":"Cloudflare","type":"hosting","#,
+            r#""rir":"apnic"}}"#
         ),
     );
     let whois_data = ipwhois::parse(&whois_res).expect("ipwhois");
@@ -267,6 +295,8 @@ fn all_nine_provider_modules_parse_scores_identities_flags_and_waf_gates() {
     assert_eq!(whois_data.timezone.as_deref(), Some("Asia/Singapore"));
     assert_eq!(whois_data.asn, Some(13335));
     assert_eq!(whois_data.org.as_deref(), Some("Cloudflare"));
+    assert_eq!(whois_data.rir.as_deref(), Some("APNIC"));
+    assert_eq!(whois_data.asn_usage, Some(UsageType::Hosting));
 }
 
 #[test]

@@ -389,7 +389,7 @@ impl TuiWords for SimplifiedChinese {
     }
 
     fn tui_default_media_note(&self) -> &'static str {
-        "未勾选区域时默认检测全球五大区域全部平台。"
+        "未勾选分组时默认检测全球五大洲、AI 平台与网页风控共 7 组全部服务。"
     }
 
     fn tui_masked(&self) -> &'static str {

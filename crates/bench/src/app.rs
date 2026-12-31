@@ -205,7 +205,7 @@ impl TraceGroup {
     }
 }
 
-/// Regional group selection for `ip.media` (`--media-groups`).
+/// Group selection for `ip.media` (`--media-groups`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum MediaGroup {
     /// Multinational streaming platforms.
@@ -218,7 +218,11 @@ pub enum MediaGroup {
     Americas,
     /// Australian and New Zealand streaming platforms.
     Oceania,
-    /// Every regional group.
+    /// Conversational and generative AI platforms.
+    Ai,
+    /// Search and community web platforms.
+    Web,
+    /// Every group.
     All,
 }
 
@@ -230,6 +234,8 @@ impl MediaGroup {
             Self::Europe => "europe",
             Self::Americas => "americas",
             Self::Oceania => "oceania",
+            Self::Ai => "ai",
+            Self::Web => "web",
             Self::All => "all",
         }
     }

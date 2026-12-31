@@ -187,3 +187,70 @@ fn every_way_media_unlock_ends_shows_its_words() {
     }
     insta::assert_snapshot!(shown);
 }
+
+#[test]
+fn ai_and_web_groups_render_partial_scopes_idc_captcha_and_edit_blocks() {
+    let output = Output {
+        settings: Settings {
+            groups: vec![Choice::Global, Choice::Ai, Choice::Web],
+            services: Vec::new(),
+            custom_base: false,
+        },
+        unknown: Vec::new(),
+        ipv4_reachable: true,
+        ipv6_reachable: true,
+        results: vec![
+            ServiceResult {
+                id: "tiktok",
+                name: "TikTok",
+                group: Group::Global,
+                ipv4: Some(Verdict::idc_in("SG")),
+                ipv6: Some(Verdict::NoAddress),
+                ipv4_unlock: Some(UnlockMode::Native),
+                ipv6_unlock: None,
+            },
+            ServiceResult {
+                id: "chatgpt",
+                name: "ChatGPT",
+                group: Group::Ai,
+                ipv4: Some(Verdict::WebOnly {
+                    region: Some("US".to_owned()),
+                }),
+                ipv6: Some(Verdict::AppOnly {
+                    region: Some("US".to_owned()),
+                }),
+                ipv4_unlock: Some(UnlockMode::Native),
+                ipv6_unlock: None,
+            },
+            ServiceResult {
+                id: "google-search",
+                name: "Google Search",
+                group: Group::Web,
+                ipv4: Some(Verdict::yes()),
+                ipv6: Some(Verdict::No {
+                    restriction: Some(Restriction::Captcha),
+                }),
+                ipv4_unlock: None,
+                ipv6_unlock: None,
+            },
+            ServiceResult {
+                id: "wikipedia",
+                name: "Wikipedia",
+                group: Group::Web,
+                ipv4: Some(Verdict::No {
+                    restriction: Some(Restriction::EditBlocked),
+                }),
+                ipv6: Some(Verdict::yes_in("NL")),
+                ipv4_unlock: None,
+                ipv6_unlock: Some(UnlockMode::Native),
+            },
+        ],
+    };
+    let shown = section(&[run(Status::Completed, Some(output), None)]);
+    assert!(shown.contains("TikTok   yes (SG, IDC, native)  no IPv6 address\n"));
+    assert!(shown.contains("  AI platforms\n"));
+    assert!(shown.contains("ChatGPT  web only (US, native)  app only (US)\n"));
+    assert!(shown.contains("  Web & community\n"));
+    assert!(shown.contains("Google Search  yes                       no (CAPTCHA)\n"));
+    assert!(shown.contains("Wikipedia      read-only (edit blocked)  yes (NL, native)\n"));
+}
