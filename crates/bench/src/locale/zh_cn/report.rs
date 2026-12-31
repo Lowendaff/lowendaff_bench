@@ -50,6 +50,7 @@ impl ReportWords for SimplifiedChinese {
             "network.iperf3" => Some("全球带宽测速"),
             "network.taier" => Some("中国三网测速"),
             "network.cloudflare" => Some("Cloudflare 测速"),
+            "network.nat" => Some("NAT 类型探测"),
             "network.inetspeed" => Some("Apple CDN 测速"),
             "network.tcping" => Some("TCP 握手延迟"),
             "network.trace" => Some("去程路由追踪"),

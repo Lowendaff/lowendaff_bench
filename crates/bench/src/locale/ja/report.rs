@@ -50,6 +50,7 @@ impl ReportWords for Japanese {
             "network.iperf3" => Some("グローバル回線速度"),
             "network.taier" => Some("中国キャリア回線速度"),
             "network.cloudflare" => Some("Cloudflare 回線速度"),
+            "network.nat" => Some("NAT 挙動判定"),
             "network.inetspeed" => Some("Apple CDN 回線速度"),
             "network.tcping" => Some("TCP レイテンシ"),
             "network.trace" => Some("ネットワーク経路追跡"),

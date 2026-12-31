@@ -50,6 +50,7 @@ impl ReportWords for TraditionalChinese {
             "network.iperf3" => Some("全球頻寬測速"),
             "network.taier" => Some("中國三網測速"),
             "network.cloudflare" => Some("Cloudflare 測速"),
+            "network.nat" => Some("NAT 類型探測"),
             "network.inetspeed" => Some("Apple CDN 測速"),
             "network.tcping" => Some("TCP 握手延遲"),
             "network.trace" => Some("去程路由追蹤"),

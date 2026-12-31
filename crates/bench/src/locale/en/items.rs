@@ -28,6 +28,8 @@ use crate::locale::MediaCell;
 use crate::locale::MediaChoice;
 use crate::locale::MediaWords;
 use crate::locale::MemoryWords;
+use crate::locale::NatField;
+use crate::locale::NatWords;
 use crate::locale::NetworkWords;
 use crate::locale::NoSwapWhy;
 use crate::locale::Probe;
@@ -2185,6 +2187,99 @@ impl TcpingWords for English {
 
     fn tcping_all_unreachable(&self) -> String {
         "every TCP latency target timed out or was unreachable".to_owned()
+    }
+}
+
+impl NatWords for English {
+    fn nat_method(&self, timeout_ms: u16, retries: u8, custom_endpoints: bool) -> String {
+        let tries = super::count(usize::from(retries), "try", "tries");
+        let mut line = format!("RFC 5780 STUN UDP discovery ({timeout_ms} ms timeout, {tries})");
+        if custom_endpoints {
+            line.push_str("; custom STUN server");
+        }
+        line
+    }
+
+    fn nat_field(&self, field: NatField) -> &'static str {
+        match field {
+            NatField::Type => "NAT type",
+            NatField::Mapping => "Mapping behavior",
+            NatField::Filtering => "Filtering behavior",
+            NatField::PortPreservation => "Port preservation",
+            NatField::Hairpin => "Hairpinning",
+            NatField::LocalEndpoint => "Local endpoint",
+            NatField::MappedEndpoint => "Mapped endpoint",
+            NatField::Server => "STUN server",
+        }
+    }
+
+    fn nat_type_label(&self, code: &str) -> &'static str {
+        match code {
+            "open_internet" => "Open Internet (No NAT)",
+            "symmetric_udp_firewall" => "Symmetric UDP Firewall (No NAT)",
+            "full_cone" => "Full Cone NAT (NAT 1)",
+            "restricted_cone" => "Address-Restricted Cone NAT (NAT 2)",
+            "port_restricted_cone" => "Port-Restricted Cone NAT (NAT 3)",
+            "symmetric" => "Symmetric NAT (NAT 4)",
+            "udp_blocked" => "UDP Blocked",
+            _ => "Unknown",
+        }
+    }
+
+    fn nat_mapping_label(&self, code: &str) -> &'static str {
+        match code {
+            "direct" => "Direct (no NAT translation)",
+            "endpoint_independent" => "Endpoint-Independent",
+            "address_dependent" => "Address-Dependent",
+            "address_and_port_dependent" => "Address-and-Port-Dependent",
+            _ => "Unknown",
+        }
+    }
+
+    fn nat_filtering_label(&self, code: &str) -> &'static str {
+        match code {
+            "endpoint_independent" => "Endpoint-Independent",
+            "address_dependent" => "Address-Dependent",
+            "address_and_port_dependent" => "Address-and-Port-Dependent",
+            _ => "Unknown",
+        }
+    }
+
+    fn nat_port_label(&self, code: &str) -> &'static str {
+        match code {
+            "direct" => "Direct (no NAT)",
+            "preserved" => "Preserved",
+            "changed" => "Changed",
+            _ => "Unknown",
+        }
+    }
+
+    fn nat_hairpin_label(&self, code: &str) -> &'static str {
+        match code {
+            "supported" => "Supported",
+            "unsupported" => "Not supported",
+            _ => "Not applicable (direct IP)",
+        }
+    }
+
+    fn nat_server_value(&self, server: &str, rtt: Option<&str>) -> String {
+        match rtt {
+            Some(rtt) => format!("{server} ({rtt})"),
+            None => server.to_owned(),
+        }
+    }
+
+    fn nat_invalid_endpoint(&self, raw: &str) -> String {
+        format!("invalid STUN server endpoint `{raw}`")
+    }
+
+    fn nat_no_ipv4(&self) -> String {
+        "needs an IPv4 connection".to_owned()
+    }
+
+    fn nat_no_rfc5780_server(&self) -> String {
+        "configured STUN servers did not advertise a dual-IP, dual-port RFC 5780 OTHER-ADDRESS"
+            .to_owned()
     }
 }
 

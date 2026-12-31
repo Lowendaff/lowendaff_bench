@@ -256,6 +256,13 @@ fn serialize_measured(measured: &Measured, own: &[IpAddr], show_ip: bool) -> Opt
             }
             val
         }),
+        Measured::NetworkNat(r) => r.output.as_ref().map(|out| {
+            let mut val = to_value(out);
+            if !show_ip {
+                mask_nat_value(&mut val, out);
+            }
+            val
+        }),
         Measured::NetworkInetspeed(r) => r.output.as_ref().map(to_value),
         Measured::NetworkTcping(r) => r.output.as_ref().map(to_value),
         Measured::NetworkTrace(r) => r.output.as_ref().map(|out| {
@@ -341,6 +348,21 @@ fn mask_cloudflare_value(root: &mut Value, out: &plugin_network::cloudflare::Out
             && let Some(obj) = root.get_mut(key).and_then(Value::as_object_mut)
         {
             obj.insert("client_ip".to_owned(), Value::String(network::mask(ip)));
+        }
+    }
+}
+
+fn mask_nat_value(root: &mut Value, out: &plugin_network::nat::Output) {
+    let Some(obj) = root.as_object_mut() else {
+        return;
+    };
+    for (key, maybe_addr) in [
+        ("local_addr", out.local_addr),
+        ("mapped_addr", out.mapped_addr),
+    ] {
+        if let Some(addr) = maybe_addr {
+            let masked = format!("{}:{}", network::mask(IpAddr::V4(*addr.ip())), addr.port());
+            obj.insert(key.to_owned(), Value::String(masked));
         }
     }
 }

@@ -284,6 +284,12 @@ jobs:
         run: >-
           scripts/smoke-cloudflare.sh "$RUNNER_TEMP/cloudflare"
           "$RUNNER_TEMP/iperf3/overrides.json"
+      # RFC 5780 STUN NAT discovery probes a dual-IP loopback responder on 127.0.0.1 and 127.0.0.2.
+      - name: Local NAT STUN server
+        if: steps.scope.outputs.run != 'false'
+        run: >-
+          scripts/smoke-nat.sh "$RUNNER_TEMP/nat"
+          "$RUNNER_TEMP/iperf3/overrides.json"
       # Apple CDN speed probes a local mensura responder on 127.0.0.1.
       - name: Local iNetSpeed server
         if: steps.scope.outputs.run != 'false'

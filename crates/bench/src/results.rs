@@ -13,6 +13,7 @@ use plugin_network::bgp;
 use plugin_network::cloudflare;
 use plugin_network::inetspeed;
 use plugin_network::iperf3;
+use plugin_network::nat;
 use plugin_network::taier;
 use plugin_network::tcping;
 use plugin_network::trace;
@@ -50,6 +51,8 @@ pub enum Measured {
     NetworkTaier(Report<taier::Output, taier::Failure>),
     /// Cloudflare speed (`network.cloudflare`).
     NetworkCloudflare(Report<cloudflare::Output, cloudflare::Failure>),
+    /// NAT behavior (`network.nat`).
+    NetworkNat(Report<nat::Output, nat::Failure>),
     /// Apple CDN speed (`network.inetspeed`).
     NetworkInetspeed(Report<inetspeed::Output, inetspeed::Failure>),
     /// TCP handshake latency (`network.tcping`).

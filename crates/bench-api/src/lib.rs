@@ -11,6 +11,7 @@ use std::future::Future;
 use std::net::IpAddr;
 use std::net::Ipv4Addr;
 use std::net::SocketAddr;
+use std::net::SocketAddrV4;
 use std::path::Path;
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -513,6 +514,11 @@ pub enum Step {
         /// Whether the phase runs over IPv6, else IPv4.
         ipv6: bool,
     },
+    /// Running an RFC 5780 STUN NAT behavior discovery check against `server` (`network.nat`).
+    Nat {
+        /// STUN server `host:port` label currently being probed.
+        server: Cow<'static, str>,
+    },
     /// Running a phase of `network.inetspeed` (Apple CDN speedtest).
     Inetspeed {
         /// Phase code (`discover`, `latency`, `download`, or `upload`).
@@ -943,6 +949,57 @@ pub enum TcpPingOutcome {
     Unreachable(String),
 }
 
+/// Parameters for an RFC 5780 STUN NAT behavior discovery sequence (`network.nat`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NatStunSpec {
+    /// STUN server hostname or IPv4 literal.
+    pub host: String,
+    /// STUN UDP port (`3478` by default).
+    pub port: u16,
+    /// Whether loopback `127.0.0.0/8` addresses are permitted (for local smoke tests).
+    pub allow_local: bool,
+    /// Base per-attempt UDP response timeout.
+    pub timeout: Duration,
+    /// Maximum UDP tries per RFC 5780 sub-test (`1..=4`).
+    pub retries: u8,
+}
+
+/// Raw RFC 5780 STUN observations collected from a dual-IP, dual-port STUN server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NatStunRaw {
+    /// Primary STUN server IPv4 socket address (`IP1:P1`).
+    pub primary_server: SocketAddrV4,
+    /// Secondary STUN server IPv4 socket address (`IP2:P2`) from `OTHER-ADDRESS`.
+    pub other_server: SocketAddrV4,
+    /// Local outbound IPv4 socket address (`ip:port`) bound by the mapping socket.
+    pub local_addr: SocketAddrV4,
+    /// Reflexive mapped address returned by Test I (`IP1:P1`).
+    pub mapped_test1: SocketAddrV4,
+    /// Reflexive mapped address returned by Mapping Test II (`IP2:P1`), when applicable.
+    pub mapped_test2: Option<SocketAddrV4>,
+    /// Reflexive mapped address returned by Mapping Test III (`IP2:P2`), when applicable.
+    pub mapped_test3: Option<SocketAddrV4>,
+    /// Round-trip duration of Test I in microseconds (`>= 1`).
+    pub rtt_micros: u64,
+    /// Whether Filtering Test II (`CHANGE-REQUEST` `change_ip + change_port`) was answered.
+    pub filter_change_ip_and_port: bool,
+    /// Whether Filtering Test III (`CHANGE-REQUEST` `change_port`) was answered.
+    pub filter_change_port: bool,
+    /// Self-probe NAT hairpin observation (`None` when `local_addr.ip() == mapped_test1.ip()`).
+    pub hairpin: Option<bool>,
+}
+
+/// Outcome of an RFC 5780 STUN probe against one candidate server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub enum NatStunOutcome {
+    /// Server answered with a dual-IP, dual-port `OTHER-ADDRESS` and completed the probe.
+    Probed(NatStunRaw),
+    /// Server answered Test I, but lacked a valid dual-IP, dual-port `OTHER-ADDRESS`.
+    UnsupportedServer,
+    /// Every resolved IPv4 address for the server timed out over UDP.
+    Unreachable,
+}
+
 /// Why a DNS or SMTP socket probe failed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub enum NetError {
@@ -1154,6 +1211,19 @@ pub trait NetClient: Send + Sync {
         _allow_local: bool,
         _timeout: Duration,
     ) -> NetFuture<'a, TcpPingOutcome> {
+        Box::pin(async {
+            Err(NetError::Transport(
+                "no network client configured".to_owned(),
+            ))
+        })
+    }
+
+    /// Runs an RFC 5780 STUN NAT behavior discovery sequence against `spec`.
+    fn nat_stun<'a>(
+        &'a self,
+        _spec: &'a NatStunSpec,
+        _cancel: &'a CancellationToken,
+    ) -> NetFuture<'a, NatStunOutcome> {
         Box::pin(async {
             Err(NetError::Transport(
                 "no network client configured".to_owned(),
@@ -1679,6 +1749,18 @@ impl<O: Measurement> Context<O> {
             biased;
             () = self.cancel.cancelled() => Err(NetError::Cancelled),
             outcome = self.net.tcp_ping(addr, allow_local, timeout) => outcome,
+        }
+    }
+
+    /// Runs an RFC 5780 STUN NAT behavior discovery sequence, stopping early when cancelled.
+    pub async fn nat_stun(&self, spec: &NatStunSpec) -> Result<NatStunOutcome, NetError> {
+        if self.cancel.is_cancelled() {
+            return Err(NetError::Cancelled);
+        }
+        tokio::select! {
+            biased;
+            () = self.cancel.cancelled() => Err(NetError::Cancelled),
+            outcome = self.net.nat_stun(spec, &self.cancel) => outcome,
         }
     }
 

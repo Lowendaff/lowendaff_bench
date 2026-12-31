@@ -1249,3 +1249,54 @@ pub trait TcpingWords {
     /// Failure reason when every probed target failed or timed out completely.
     fn tcping_all_unreachable(&self) -> String;
 }
+
+/// Summary row labels in `[NAT behavior]` (`network.nat`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NatField {
+    /// Summary NAT / UDP firewall topology classification.
+    Type,
+    /// RFC 4787 / RFC 5780 UDP mapping behavior.
+    Mapping,
+    /// RFC 4787 / RFC 5780 UDP filtering behavior.
+    Filtering,
+    /// Source UDP port preservation behavior.
+    PortPreservation,
+    /// NAT hairpinning (loopback) capability.
+    Hairpin,
+    /// Bound local outbound IPv4 socket endpoint (`ip:port`, masked unless `--show-ip`).
+    LocalEndpoint,
+    /// Reflexive external mapped IPv4 socket endpoint (`ip:port`, masked unless `--show-ip`).
+    MappedEndpoint,
+    /// Dual-IP STUN server (`host:port`) and Test I round-trip latency.
+    Server,
+}
+
+/// RFC 5780 STUN NAT behavior discovery words (`network.nat`).
+pub trait NatWords {
+    /// Method line at the top of `[NAT behavior]`.
+    fn nat_method(&self, timeout_ms: u16, retries: u8, custom_endpoints: bool) -> String;
+    /// Field label in `[NAT behavior]`.
+    fn nat_field(&self, field: NatField) -> &'static str;
+    /// Localized NAT / firewall classification (`open_internet`, `symmetric_udp_firewall`,
+    /// `full_cone`, `restricted_cone`, `port_restricted_cone`, `symmetric`, `udp_blocked`).
+    fn nat_type_label(&self, code: &str) -> &'static str;
+    /// Localized RFC 5780 mapping behavior (`direct`, `endpoint_independent`,
+    /// `address_dependent`, `address_and_port_dependent`, `unknown`).
+    fn nat_mapping_label(&self, code: &str) -> &'static str;
+    /// Localized RFC 5780 filtering behavior (`endpoint_independent`, `address_dependent`,
+    /// `address_and_port_dependent`, `unknown`).
+    fn nat_filtering_label(&self, code: &str) -> &'static str;
+    /// Localized port preservation behavior (`direct`, `preserved`, `changed`, `unknown`).
+    fn nat_port_label(&self, code: &str) -> &'static str;
+    /// Localized NAT hairpin capability (`not_applicable`, `supported`, `unsupported`).
+    fn nat_hairpin_label(&self, code: &str) -> &'static str;
+    /// Server value (`stun.1und1.de:3478 (18.5 ms)` or `stun.1und1.de:3478`).
+    fn nat_server_value(&self, server: &str, rtt: Option<&str>) -> String;
+    /// Failure reason when a custom STUN server endpoint is malformed or non-routable.
+    fn nat_invalid_endpoint(&self, raw: &str) -> String;
+    /// Skip reason when the host has no IPv4 connectivity.
+    fn nat_no_ipv4(&self) -> String;
+    /// Failure reason when answered STUN servers lacked a valid dual-IP, dual-port
+    /// `OTHER-ADDRESS`.
+    fn nat_no_rfc5780_server(&self) -> String;
+}

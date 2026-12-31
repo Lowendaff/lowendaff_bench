@@ -9,6 +9,7 @@ mod cloudflare_probe;
 pub mod fetcher;
 mod inetspeed_probe;
 pub mod locale;
+mod nat_probe;
 mod netprobe;
 pub mod network;
 pub mod orchestrator;

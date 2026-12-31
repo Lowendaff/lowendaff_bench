@@ -28,6 +28,8 @@ use crate::locale::MediaCell;
 use crate::locale::MediaChoice;
 use crate::locale::MediaWords;
 use crate::locale::MemoryWords;
+use crate::locale::NatField;
+use crate::locale::NatWords;
 use crate::locale::NetworkWords;
 use crate::locale::NoSwapWhy;
 use crate::locale::Probe;
@@ -2092,6 +2094,98 @@ impl TcpingWords for SimplifiedChinese {
 
     fn tcping_all_unreachable(&self) -> String {
         "所有 TCP 握手延迟目标节点均超时或不可达".to_owned()
+    }
+}
+
+impl NatWords for SimplifiedChinese {
+    fn nat_method(&self, timeout_ms: u16, retries: u8, custom_endpoints: bool) -> String {
+        let mut line =
+            format!("RFC 5780 STUN UDP 行为探测（单次超时 {timeout_ms} ms，重试 {retries} 次）");
+        if custom_endpoints {
+            line.push_str("；自定义 STUN 节点");
+        }
+        line
+    }
+
+    fn nat_field(&self, field: NatField) -> &'static str {
+        match field {
+            NatField::Type => "NAT 类型",
+            NatField::Mapping => "映射行为 (Mapping)",
+            NatField::Filtering => "过滤行为 (Filtering)",
+            NatField::PortPreservation => "源端口保持",
+            NatField::Hairpin => "NAT 回流 (Hairpin)",
+            NatField::LocalEndpoint => "本地套接字",
+            NatField::MappedEndpoint => "公网映射端点",
+            NatField::Server => "探测服务器",
+        }
+    }
+
+    fn nat_type_label(&self, code: &str) -> &'static str {
+        match code {
+            "open_internet" => "全放行公网直连 (Open Internet / 无 NAT)",
+            "symmetric_udp_firewall" => "公网直连 + 状态防火墙 (Symmetric UDP Firewall)",
+            "full_cone" => "全锥形 NAT (Full Cone / NAT 1)",
+            "restricted_cone" => "地址受限锥形 NAT (Restricted Cone / NAT 2)",
+            "port_restricted_cone" => "端口受限锥形 NAT (Port-Restricted Cone / NAT 3)",
+            "symmetric" => "对称型 NAT (Symmetric / NAT 4)",
+            "udp_blocked" => "UDP 已阻断 (UDP Blocked)",
+            _ => "未知",
+        }
+    }
+
+    fn nat_mapping_label(&self, code: &str) -> &'static str {
+        match code {
+            "direct" => "直连公网 (无地址转换)",
+            "endpoint_independent" => "端点无关映射 (Endpoint-Independent)",
+            "address_dependent" => "目标地址相关映射 (Address-Dependent)",
+            "address_and_port_dependent" => "目标地址与端口相关映射 (Address-and-Port-Dependent)",
+            _ => "未知",
+        }
+    }
+
+    fn nat_filtering_label(&self, code: &str) -> &'static str {
+        match code {
+            "endpoint_independent" => "端点无关过滤 (Endpoint-Independent)",
+            "address_dependent" => "源地址相关过滤 (Address-Dependent)",
+            "address_and_port_dependent" => "源地址与端口严格过滤 (Address-and-Port-Dependent)",
+            _ => "未知",
+        }
+    }
+
+    fn nat_port_label(&self, code: &str) -> &'static str {
+        match code {
+            "direct" => "直连公网 (无转换)",
+            "preserved" => "保持一致 (Preserved)",
+            "changed" => "已重映射 (Changed)",
+            _ => "未知",
+        }
+    }
+
+    fn nat_hairpin_label(&self, code: &str) -> &'static str {
+        match code {
+            "supported" => "支持",
+            "unsupported" => "不支持",
+            _ => "不适用 (公网直连)",
+        }
+    }
+
+    fn nat_server_value(&self, server: &str, rtt: Option<&str>) -> String {
+        match rtt {
+            Some(rtt) => format!("{server}（{rtt}）"),
+            None => server.to_owned(),
+        }
+    }
+
+    fn nat_invalid_endpoint(&self, raw: &str) -> String {
+        format!("无效的 STUN 服务器地址 `{raw}`")
+    }
+
+    fn nat_no_ipv4(&self) -> String {
+        "需要可用的 IPv4 网络连接".to_owned()
+    }
+
+    fn nat_no_rfc5780_server(&self) -> String {
+        "所测 STUN 服务器均未返回有效的双 IP 双端口 RFC 5780 OTHER-ADDRESS".to_owned()
     }
 }
 

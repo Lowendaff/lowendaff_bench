@@ -3,6 +3,7 @@
 //! target's route; and why either item stopped short, in the catalog's words.
 
 use std::net::IpAddr;
+use std::net::SocketAddrV4;
 
 use bench_tool::NEXTTRACE;
 use bench_tool::job;
@@ -23,6 +24,7 @@ use plugin_network::iperf3::result::Way;
 use plugin_network::iperf3::servers;
 use plugin_network::iperf3::servers::ListError;
 use plugin_network::iperf3::servers::Rule;
+use plugin_network::nat;
 use plugin_network::taier;
 use plugin_network::taier::NodeOutcome;
 use plugin_network::taier::Operator;
@@ -59,6 +61,7 @@ use crate::locale::InetspeedRoundIssueRef;
 use crate::locale::InetspeedWarningRef;
 use crate::locale::ListRule;
 use crate::locale::LookupProblem;
+use crate::locale::NatField;
 use crate::locale::TaierCell;
 use crate::locale::TaierChoice;
 use crate::locale::TaierListProblem;
@@ -1252,6 +1255,95 @@ pub(super) fn cloudflare_failure(failure: &cloudflare::Failure) -> String {
             words.cloudflare_no_result(&reason)
         }
         cloudflare::Failure::Cancelled => words.interrupted(),
+    }
+}
+
+/// RFC 5780 STUN NAT behavior (`network.nat`): method line and key-value fields, masking both
+/// `local_addr` and `mapped_addr` IPs unless `show_ip` is `true`.
+pub(super) fn nat(
+    out: &mut Out,
+    report: &Report<nat::Output, nat::Failure>,
+    indent: &str,
+    show_ip: bool,
+) {
+    let words = locale::words();
+    let Some(output) = &report.output else {
+        return;
+    };
+    out.line(&format!(
+        "{indent}{}",
+        words.nat_method(
+            output.settings.timeout_ms,
+            output.settings.retries,
+            output.settings.custom_endpoints,
+        )
+    ));
+    out.field(
+        indent,
+        words.nat_field(NatField::Type),
+        words.nat_type_label(output.nat_type.code()),
+    );
+    out.field(
+        indent,
+        words.nat_field(NatField::Mapping),
+        words.nat_mapping_label(output.mapping.code()),
+    );
+    out.field(
+        indent,
+        words.nat_field(NatField::Filtering),
+        words.nat_filtering_label(output.filtering.code()),
+    );
+    out.field(
+        indent,
+        words.nat_field(NatField::PortPreservation),
+        words.nat_port_label(output.port_preservation.code()),
+    );
+    out.field(
+        indent,
+        words.nat_field(NatField::Hairpin),
+        words.nat_hairpin_label(output.hairpin.code()),
+    );
+    if let Some(addr) = output.local_addr {
+        out.field(
+            indent,
+            words.nat_field(NatField::LocalEndpoint),
+            &format_nat_endpoint(addr, show_ip),
+        );
+    }
+    if let Some(addr) = output.mapped_addr {
+        out.field(
+            indent,
+            words.nat_field(NatField::MappedEndpoint),
+            &format_nat_endpoint(addr, show_ip),
+        );
+    }
+    if let Some(server) = output.server.as_deref() {
+        let rtt = output.rtt_micros.map(latency);
+        out.field(
+            indent,
+            words.nat_field(NatField::Server),
+            &words.nat_server_value(server, rtt.as_deref()),
+        );
+    }
+}
+
+fn format_nat_endpoint(addr: SocketAddrV4, show_ip: bool) -> String {
+    if show_ip {
+        addr.to_string()
+    } else {
+        format!("{}:{}", network::mask(IpAddr::V4(*addr.ip())), addr.port())
+    }
+}
+
+/// Why `network.nat` stopped short.
+pub(super) fn nat_failure(failure: &nat::Failure) -> String {
+    let words = locale::words();
+    match failure {
+        nat::Failure::InvalidEndpoint(raw) => words.nat_invalid_endpoint(raw),
+        nat::Failure::NoIpv4 => words.nat_no_ipv4(),
+        nat::Failure::NoRfc5780Server => words.nat_no_rfc5780_server(),
+        nat::Failure::Transport(why) => why.clone(),
+        nat::Failure::Cancelled => words.interrupted(),
     }
 }
 

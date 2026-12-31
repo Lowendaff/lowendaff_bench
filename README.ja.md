@@ -106,7 +106,7 @@ sudo ./lowendaff-bench-x86_64 --all  # 非対話 CLI モードで全項目を実
 以下はバイナリ名を `lowendaff-bench` にした場合の実用例です。
 
 ```sh
-# 1. 利用できる全 16 項目のテスト一覧を確認する（root 権限不要）
+# 1. 利用できる全 17 項目のテスト一覧を確認する（root 権限不要）
 ./lowendaff-bench --list
 
 # 2. 対話型 TUI モードを起動する（既定は英語表示；画面内で L または F2 で言語切替、または --lang ja で日本語起動）
@@ -160,7 +160,7 @@ sudo ./lowendaff-bench --all --socks5-proxy socks5h://127.0.0.1:1080 --download-
 | オプション | 書き方 | 既定の動作 | わかりやすい説明 |
 |---|---|---|---|
 | *（引数なし）* | — | 対話型 TUI | オプションを付けずに `sudo ./lowendaff-bench` を実行すると対話型ターミナル画面を起動します（親スイッチとサブ項目の双方向連動、パラメータ変更、進捗表示、レポート閲覧） |
-| `-a, --all` | 値なし | オフ | 非対話 CLI モードで全 16 項目を実行します（`--only all` と同等） |
+| `-a, --all` | 値なし | オフ | 非対話 CLI モードで全 17 項目を実行します（`--only all` と同等） |
 | `--only` | `<項目名,...>` | 全項目を実行 | CLI モードで指定したカテゴリ・個別 ID・`all` だけを実行します（カンマ区切り） |
 | `--skip` | `<項目名,...>` | スキップなし | 指定したカテゴリ・個別 ID・`all` を除外します（`--all` や `--only` と併用可能） |
 | `-o, --output` | `<ファイル>` | 画面 + `/tmp` 保存 | 最終レポートを指定ファイルのみに出力します（未指定時は画面/ビューア表示に加え `/tmp/lowendaff-bench-<タイムスタンプ>.<ext>` に自動保存） |
@@ -202,9 +202,9 @@ sudo ./lowendaff-bench --all --socks5-proxy socks5h://127.0.0.1:1080 --download-
 | `--only` / `--skip` *（カテゴリ）* | `cpu` | 統合 CPU ベンチマークスイート：`cpu.bench` |
 | | `memory` | メモリテスト 4 項目：`memory.sysbench`、`memory.stream`、`memory.latency`、`memory.numa` |
 | | `disk` | ディスクテスト 2 項目：`disk.health`、`disk.fio` |
-| | `network` | ネットワークテスト 7 項目：`network.iperf3`、`network.taier`、`network.cloudflare`、`network.inetspeed`、`network.tcping`、`network.trace`、`network.bgp` |
+| | `network` | ネットワークテスト 8 項目：`network.iperf3`、`network.taier`、`network.cloudflare`、`network.nat`、`network.inetspeed`、`network.tcping`、`network.trace`、`network.bgp` |
 | | `ip` | IP テスト 2 項目：`ip.quality`、`ip.media` |
-| `--only` / `--skip` *（個別 ID）* | `disk.health`, `memory.sysbench`, `memory.stream`, `memory.latency`, `memory.numa`, `disk.fio`, `network.iperf3`, `network.taier`, `network.cloudflare`, `network.inetspeed`, `network.tcping`, `network.trace`, `network.bgp`, `ip.quality`, `ip.media`, `cpu.bench` | 個別のテスト項目をピンポイントで選択・除外します |
+| `--only` / `--skip` *（個別 ID）* | `disk.health`, `memory.sysbench`, `memory.stream`, `memory.latency`, `memory.numa`, `disk.fio`, `network.iperf3`, `network.taier`, `network.cloudflare`, `network.nat`, `network.inetspeed`, `network.tcping`, `network.trace`, `network.bgp`, `ip.quality`, `ip.media`, `cpu.bench` | 個別のテスト項目をピンポイントで選択・除外します |
 | `-f, --format` | `text` | ターミナルで読みやすい整形済みテキスト表 |
 | | `markdown` *（または `md`）* | [`lowendaff.com`](https://lowendaff.com/en/) 互換の GitHub 形式 Markdown（2 列属性表・引用ブロック・文脈に応じたエスケープ、および BGP トポロジーと VM `%si`/`%st` の Mermaid 図） |
 | | `json` | スクリプトでの自動集計や保存に便利な JSON 形式（常に英語で出力） |
@@ -246,7 +246,7 @@ sudo ./lowendaff-bench --all --socks5-proxy socks5h://127.0.0.1:1080 --download-
 
 測定開始前に、サーバー構成である **システム概要（`[System]`）** を読み取り専用で自動収集します。物理サーバー・VM・コンテナの判別、CPU 型番とキャッシュ容量、メモリと Swap、OS・カーネル・稼働時間・TCP 輻輳制御（BBR など）、ディスク構成、NIC リンク速度（PCIe 帯域低下の警告付き）、IPv4/IPv6 の疎通状況を確認でき、物理サーバーではメモリスロット情報、ECC エラー数、IPMI/BMC、ハードウェア RAID カードも一覧表示します。また仮想マシン環境では、テスト開始から終了まで 5 秒ごとに `/proc/stat` の `%si`（ソフト割り込み）と `%st`（CPU スティール）を記録し、`text` では集計表と時系列一覧、`markdown` では集計表と Mermaid `xychart-beta` 折れ線グラフ、`json` では `vm_cpu_telemetry` を出力します（詳細：[`docs/system.md`](docs/system.md)）。
 
-続いて、以下の最大 16 項目を登録順に測定します。
+続いて、以下の最大 17 項目を登録順に測定します。
 
 | カテゴリ | 項目 ID・名前 | 対象環境 | このテストでわかること | 詳細解説 |
 |---|---|---|---|---|
@@ -259,6 +259,7 @@ sudo ./lowendaff-bench --all --socks5-proxy socks5h://127.0.0.1:1080 --download-
 | `network` | `network.iperf3`<br>グローバル回線速度 | 通信可能な環境 | 既定でロサンゼルス・ニューヨーク・バージニア・東京・フランクフルトの公開サーバーと接続し、IPv4 / IPv6 の上り・下り速度と遅延を測定します | [`docs/network.md`](docs/network.md) |
 | `network` | `network.taier`<br>中国キャリア回線速度 | IPv4 通信可能な環境 | 純 Rust 実装による中国 CAICT GlobalSpeed（泰爾測速）拠点とのマルチストリーム HTTP/1.1 上り・下り速度測定を行います（既定：北京・上海・広州 × 電信・聯通・移動） | [`docs/network.md`](docs/network.md) |
 | `network` | `network.cloudflare`<br>Cloudflare 回線速度 | 通信可能な環境 | 純 Rust 実装による `speed.cloudflare.com` デュアルスタック上り・下り速度、無負荷・高負荷時遅延、Bufferbloat / 安定性評価、および STUN UDP パケットロス・MOS 測定を行います | [`docs/network.md`](docs/network.md) |
+| `network` | `network.nat`<br>NAT 挙動判定 | IPv4 通信可能な環境 | 純 Rust 実装の UDP RFC 5780 STUN により NAT 種別（Open Internet、Full Cone、Restricted Cone、Port-Restricted Cone、Symmetric、UDP 遮断）、マッピング・フィルタリング挙動、送信元ポート維持、ヘアピン対応を判定します | [`docs/network.md`](docs/network.md) |
 | `network` | `network.inetspeed`<br>Apple CDN 回線速度 | 通信可能な環境 | 純 Rust 実装による `mensura.cdn-apple.com` 速度測定。Dual DoH で最小 RTT エッジ IP を自動選択・固定し、シングルスレッドとマルチスレッドの上り・下り速度を測定します | [`docs/network.md`](docs/network.md) |
 | `network` | `network.tcping`<br>TCP レイテンシ | 通信可能な環境 | 純 Rust 非特権 TCP ハンドシェイク RTT・ジッタ・P95・ロス率測定。中国全 31 省キャリア・CN2/9929/CMIN2・世界 17 拠点に対応し、800 ms 予備ノード自動切替を備えます | [`docs/network.md`](docs/network.md) |
 | `network` | `network.trace`<br>ネットワーク経路追跡 | Raw ソケット対応環境 | YouTube / Netflix キャッシュや中国主要キャリア、海外バックボーンまでの経路を一跳びずつ追跡し、`ASN` とキャリア名を分けた 6 列表示（IX 注記付き）で直通か迂回ルートかを可視化します | [`docs/network.md`](docs/network.md) |
@@ -285,7 +286,7 @@ sudo ./lowendaff-bench --all --socks5-proxy socks5h://127.0.0.1:1080 --download-
 `lowendaff-bench` は、多くの優れたオープンソースプロジェクト・ベンチマークツール・公開データ基盤の知見に支えられています。開発者およびメンテナーの皆様に深く感謝いたします。
 
 - **[YABS (Yet Another Bench Script)](https://github.com/masonr/yet-another-bench-script)**：`disk.fio` の 4 ブロックサイズ混合ランダム読み書き条件・表記形式、および `network.iperf3` のマルチストリーム速度測定の参考。
-- **[IPQuality (`xykt/IPQuality`)](https://github.com/xykt/IPQuality)**：`ip.quality` の複数ソース照合、RIR レジストリ・リスク指標集約、DNSBL 照会、25 番ポートメール疎通チェックの参考。
+- **[IPQuality (`xykt/IPQuality`)](https://github.com/xykt/IPQuality)**、**[NetQuality (`xykt/NetQuality`)](https://github.com/xykt/NetQuality)** および **[NodeQuality (`LloydAsp/NodeQuality`)](https://github.com/LloydAsp/NodeQuality)**：`ip.quality` の複数ソース照合、RIR レジストリ・リスク指標集約、DNSBL 照会、25 番ポートメール疎通チェック、および RFC 5780 STUN NAT 挙動判定・カーネル TCP バッファ取得・BGP / PeeringDB IXP 接続規模集計の参考。
 - **[RegionRestrictionCheck (`lmc999/RegionRestrictionCheck`)](https://github.com/lmc999/RegionRestrictionCheck)** および **[MediaUnlockTest (`HsukqiLee/MediaUnlockTest`)](https://github.com/HsukqiLee/MediaUnlockTest)**：`ip.media` の地域別動画配信サービス判定の参考。
 - **[NextTrace (`nxtrace/NTrace-core`)](https://github.com/nxtrace/NTrace-core)**：`network.trace` で使用する高速な ICMP 経路追跡エンジンおよび位置情報サービス。
 - **[peer.as (`Archeb/peer.as`)](https://github.com/Archeb/peer.as)**：`network.bgp` における AS パスの階層レイアウト・Tier-1 切り詰め・Prepend 折りたたみおよび SVG 描画の参考。

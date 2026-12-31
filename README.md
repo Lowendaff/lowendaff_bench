@@ -167,7 +167,7 @@ emit a report containing all items completed so far.
 Assuming the binary is named `lowendaff-bench`:
 
 ```sh
-# 1. See all 16 available test items and what they require (no root needed)
+# 1. See all 17 available test items and what they require (no root needed)
 ./lowendaff-bench --list
 
 # 2. Launch the interactive TUI (default when run with no options; press L or F2 to switch language)
@@ -263,9 +263,9 @@ sudo ./lowendaff-bench --all --socks5-proxy socks5h://127.0.0.1:1080 --download-
 | `--only` / `--skip` *(categories)* | `cpu` | Unified CPU benchmark suite: `cpu.bench` |
 | | `memory` | All 4 memory tests: `memory.sysbench`, `memory.stream`, `memory.latency`, `memory.numa` |
 | | `disk` | Both disk tests: `disk.health`, `disk.fio` |
-| | `network` | All 7 network tests: `network.iperf3`, `network.taier`, `network.cloudflare`, `network.inetspeed`, `network.tcping`, `network.trace`, `network.bgp` |
+| | `network` | All 8 network tests: `network.iperf3`, `network.taier`, `network.cloudflare`, `network.nat`, `network.inetspeed`, `network.tcping`, `network.trace`, `network.bgp` |
 | | `ip` | Both IP tests: `ip.quality`, `ip.media` |
-| `--only` / `--skip` *(single items)* | `disk.health`, `memory.sysbench`, `memory.stream`, `memory.latency`, `memory.numa`, `disk.fio`, `network.iperf3`, `network.taier`, `network.cloudflare`, `network.inetspeed`, `network.tcping`, `network.trace`, `network.bgp`, `ip.quality`, `ip.media`, `cpu.bench` | Include or exclude any individual test item |
+| `--only` / `--skip` *(single items)* | `disk.health`, `memory.sysbench`, `memory.stream`, `memory.latency`, `memory.numa`, `disk.fio`, `network.iperf3`, `network.taier`, `network.cloudflare`, `network.nat`, `network.inetspeed`, `network.tcping`, `network.trace`, `network.bgp`, `ip.quality`, `ip.media`, `cpu.bench` | Include or exclude any individual test item |
 | `-f, --format` | `text` | Aligned plain-text tables formatted for terminal viewing |
 | | `markdown` *(or `md`)* | [`lowendaff.com`](https://lowendaff.com/en/)-compatible GitHub-Flavored Markdown (`Item \| Value` tables, blockquotes, context-aware escaping, and Mermaid BGP / VM CPU diagrams) |
 | | `json` | Structured JSON output for scripts, dashboards, or automated archiving |
@@ -315,7 +315,7 @@ slots, ECC memory error counts, IPMI/BMC controllers, and hardware RAID cards (s
 reporting average, P95, and peak `%si` / `%st` alongside a 5-second sample table in `text` mode, a
 Mermaid `xychart-beta` timeline in `markdown` mode, and `vm_cpu_telemetry` in `json` mode.
 
-Then it executes up to 16 test items in deterministic registry order:
+Then it executes up to 17 test items in deterministic registry order:
 
 | Category | Item ID & Name | Where it runs | What it tells you | Deep dive |
 |---|---|---|---|---|
@@ -328,6 +328,7 @@ Then it executes up to 16 test items in deterministic registry order:
 | `network` | `network.iperf3`<br>Network speed | Servers with internet | Tests upload, download, and latency over IPv4 and IPv6 against public servers (default: Los Angeles, New York, Virginia, Tokyo, Frankfurt) | [`docs/network.md`](docs/network.md) |
 | `network` | `network.taier`<br>China carrier speed | Servers with IPv4 | Pure-Rust multi-stream HTTP/1.1 download and upload speed test against CAICT GlobalSpeed carrier nodes (default: Beijing, Shanghai, Guangzhou across Telecom, Unicom, Mobile) | [`docs/network.md`](docs/network.md) |
 | `network` | `network.cloudflare`<br>Cloudflare speed | Servers with internet | Pure-Rust dual-stack `speed.cloudflare.com` HTTPS download/upload throughput, idle & loaded latency, Waveform bufferbloat & CV stability grades, and STUN UDP packet-loss / MOS probing | [`docs/network.md`](docs/network.md) |
+| `network` | `network.nat`<br>NAT behavior | Servers with IPv4 | Pure-Rust UDP RFC 5780 STUN NAT discovery reporting topology (`Open Internet`, `Full Cone`, `Restricted Cone`, `Port-Restricted Cone`, `Symmetric`, `UDP Blocked`), mapping, filtering, port preservation, and hairpinning | [`docs/network.md`](docs/network.md) |
 | `network` | `network.inetspeed`<br>Apple CDN speed | Servers with internet | Pure-Rust Apple CDN (`mensura.cdn-apple.com`) speed test with Dual DoH (`cloudflare-dns.com` + `dns.alidns.com`) optimal IP pinning, idle latency, and 1-thread & multi-thread download/upload rounds | [`docs/network.md`](docs/network.md) |
 | `network` | `network.tcping`<br>TCP latency | Servers with internet | Unprivileged dual-stack TCP handshake RTT, jitter, P95, and packet-loss probing across mainland China's 31 provinces, CN2/9929/CMIN2 premium backbones, and 17 global hubs with 800 ms primary-to-backup failover | [`docs/network.md`](docs/network.md) |
 | `network` | `network.trace`<br>Route tracing | Servers with raw sockets | Traces hop-by-hop ICMP routes (`Hop`, `Address`, `ASN`, `Network`, `Place`, `Latency`) to nearest YouTube/Netflix caches, Chinese carriers, and global backbones with IX tagging | [`docs/network.md`](docs/network.md) |
@@ -365,9 +366,12 @@ projects and organizations:
 - **[YABS (Yet Another Bench Script)](https://github.com/masonr/yet-another-bench-script)** —
   Inspiration and compatible parameters for `disk.fio` mixed random I/O tests and `network.iperf3`
   multi-stream speed tests.
-- **[IPQuality (`xykt/IPQuality`)](https://github.com/xykt/IPQuality)** — Reference for
-  `ip.quality` multi-source IP reputation checks, RIR registry and GeoIP checks, DNSBL
-  lookups, and port-25 mail checks.
+- **[IPQuality (`xykt/IPQuality`)](https://github.com/xykt/IPQuality)**,
+  **[NetQuality (`xykt/NetQuality`)](https://github.com/xykt/NetQuality)**, and
+  **[NodeQuality (`LloydAsp/NodeQuality`)](https://github.com/LloydAsp/NodeQuality)** — Reference
+  for `ip.quality` multi-source IP reputation checks, RIR registry and GeoIP checks, DNSBL lookups,
+  port-25 mail checks, RFC 5780 STUN NAT classification, kernel TCP buffer inspection, and BGP /
+  PeeringDB IXP interconnection summaries.
 - **[RegionRestrictionCheck (`lmc999/RegionRestrictionCheck`)](https://github.com/lmc999/RegionRestrictionCheck)**
   and **[MediaUnlockTest (`HsukqiLee/MediaUnlockTest`)](https://github.com/HsukqiLee/MediaUnlockTest)** —
   Reference for `ip.media` regional streaming availability checks.

@@ -54,6 +54,8 @@ pub use items::MediaCell;
 pub use items::MediaChoice;
 pub use items::MediaWords;
 pub use items::MemoryWords;
+pub use items::NatField;
+pub use items::NatWords;
 pub use items::NetworkWords;
 pub use items::NoSwapWhy;
 pub use items::Probe;
@@ -162,6 +164,7 @@ pub trait Words:
     + NetworkWords
     + TaierWords
     + CloudflareWords
+    + NatWords
     + InetspeedWords
     + TcpingWords
     + TraceWords
@@ -185,6 +188,7 @@ impl<T> Words for T where
         + NetworkWords
         + TaierWords
         + CloudflareWords
+        + NatWords
         + InetspeedWords
         + TcpingWords
         + TraceWords
