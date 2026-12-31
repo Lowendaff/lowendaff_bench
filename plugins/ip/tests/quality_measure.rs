@@ -640,3 +640,137 @@ fn geolocation_lists_five_independent_sources_in_order_and_excludes_proxycheck()
     assert_eq!(rep.geolocation[3].country.as_deref(), Some("GB"));
     assert_eq!(rep.geolocation[4].country.as_deref(), Some("GB"));
 }
+
+#[test]
+fn flat_unauthenticated_ipapi_derives_company_usage_and_dual_isp_from_multi_source_signals() {
+    let addr: std::net::IpAddr = "198.51.100.42".parse().expect("v4");
+
+    // 1. Dual-ISP residential broadband: flat ipapi.is (no asn.type / company.type), IPWHOIS
+    //    `connection.type = isp`, Scamalytics `Connection type = fttx` (`Server = No`).
+    let dual_res = plugin_ip::quality::measure::aggregate(
+        addr,
+        &[
+            (
+                plugin_ip::quality::providers::ipapi::SPEC,
+                Ok(plugin_ip::quality::parse::ProviderData {
+                    asn: Some(3462),
+                    org: Some("Example Fiber ISP".to_owned()),
+                    ..Default::default()
+                }),
+            ),
+            (
+                plugin_ip::quality::providers::ipwhois::SPEC,
+                Ok(plugin_ip::quality::parse::ProviderData {
+                    asn: Some(3462),
+                    asn_usage: Some(UsageType::Residential),
+                    ..Default::default()
+                }),
+            ),
+            (
+                plugin_ip::quality::providers::scamalytics::SPEC,
+                Ok(plugin_ip::quality::parse::ProviderData {
+                    company_usage: Some(UsageType::Residential),
+                    flags: vec![(RiskFactor::Datacenter, false)],
+                    ..Default::default()
+                }),
+            ),
+        ],
+        None,
+        Vec::new(),
+    );
+    assert_eq!(dual_res.asn_usage, Some(UsageType::Residential));
+    assert_eq!(dual_res.company_usage, Some(UsageType::Residential));
+    assert_eq!(dual_res.dual_isp, Some(true));
+
+    // 2. Single-ISP VPS block hosted inside an ISP ASN: IPWHOIS reports `isp`, while Scamalytics
+    //    identifies the IP block as `Server: Yes` (`Hosting`) -> `dual_isp == Some(false)`.
+    let single_isp_vps = plugin_ip::quality::measure::aggregate(
+        addr,
+        &[
+            (
+                plugin_ip::quality::providers::ipwhois::SPEC,
+                Ok(plugin_ip::quality::parse::ProviderData {
+                    asn: Some(22423),
+                    asn_usage: Some(UsageType::Residential),
+                    ..Default::default()
+                }),
+            ),
+            (
+                plugin_ip::quality::providers::scamalytics::SPEC,
+                Ok(plugin_ip::quality::parse::ProviderData {
+                    company_usage: Some(UsageType::Hosting),
+                    flags: vec![(RiskFactor::Datacenter, true)],
+                    ..Default::default()
+                }),
+            ),
+        ],
+        None,
+        Vec::new(),
+    );
+    assert_eq!(single_isp_vps.asn_usage, Some(UsageType::Residential));
+    assert_eq!(single_isp_vps.company_usage, Some(UsageType::Hosting));
+    assert_eq!(single_isp_vps.dual_isp, Some(false));
+
+    // 3. European residential ISP where Scamalytics has `Connection type: n/a` but explicitly
+    //    verifies `Datacenter: No` -> corroborated with IPWHOIS `isp`.
+    let corroborated_res = plugin_ip::quality::measure::aggregate(
+        addr,
+        &[
+            (
+                plugin_ip::quality::providers::ipwhois::SPEC,
+                Ok(plugin_ip::quality::parse::ProviderData {
+                    asn: Some(2856),
+                    asn_usage: Some(UsageType::Residential),
+                    ..Default::default()
+                }),
+            ),
+            (
+                plugin_ip::quality::providers::scamalytics::SPEC,
+                Ok(plugin_ip::quality::parse::ProviderData {
+                    company_usage: None,
+                    flags: vec![(RiskFactor::Datacenter, false)],
+                    ..Default::default()
+                }),
+            ),
+        ],
+        None,
+        Vec::new(),
+    );
+    assert_eq!(corroborated_res.asn_usage, Some(UsageType::Residential));
+    assert_eq!(corroborated_res.company_usage, Some(UsageType::Residential));
+    assert_eq!(corroborated_res.dual_isp, Some(true));
+
+    // 4. Mobile carrier: ProxyCheck's specific `Wireless` (`Mobile`) refines IPWHOIS's coarse
+    //    `isp` (`Residential`).
+    let mobile = plugin_ip::quality::measure::aggregate(
+        addr,
+        &[
+            (
+                plugin_ip::quality::providers::ipwhois::SPEC,
+                Ok(plugin_ip::quality::parse::ProviderData {
+                    asn_usage: Some(UsageType::Residential),
+                    ..Default::default()
+                }),
+            ),
+            (
+                plugin_ip::quality::providers::proxycheck::SPEC,
+                Ok(plugin_ip::quality::parse::ProviderData {
+                    asn_usage: Some(UsageType::Mobile),
+                    ..Default::default()
+                }),
+            ),
+            (
+                plugin_ip::quality::providers::scamalytics::SPEC,
+                Ok(plugin_ip::quality::parse::ProviderData {
+                    company_usage: Some(UsageType::Mobile),
+                    ..Default::default()
+                }),
+            ),
+        ],
+        None,
+        Vec::new(),
+    );
+    assert_eq!(mobile.asn_usage, Some(UsageType::Mobile));
+    assert_eq!(mobile.company_usage, Some(UsageType::Mobile));
+    assert_eq!(mobile.dual_isp, Some(false));
+}

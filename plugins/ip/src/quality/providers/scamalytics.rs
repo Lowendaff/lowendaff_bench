@@ -15,6 +15,7 @@ use super::super::result::Output;
 use super::super::result::RiskFactor;
 use super::super::result::RiskLevel;
 use super::super::result::ScoreVerdict;
+use super::super::result::UsageType;
 use super::ProbeFuture;
 use super::Provider;
 
@@ -68,9 +69,12 @@ pub fn parse(response: &HttpResponse) -> Result<ProviderData, ProviderFailure> {
     for (label, factor) in [
         ("Anonymizing VPN", RiskFactor::Vpn),
         ("Tor Exit Node", RiskFactor::Tor),
+        ("Datacenter", RiskFactor::Datacenter),
         ("Server", RiskFactor::Datacenter),
         ("Public Proxy", RiskFactor::Proxy),
         ("Web Proxy", RiskFactor::Proxy),
+        ("Residential Proxy", RiskFactor::Proxy),
+        ("Residential Proxy Detected", RiskFactor::Proxy),
         ("Search Engine Robot", RiskFactor::Robot),
     ] {
         if let Some(hit) = extract_row_flag(&body, label) {
@@ -82,7 +86,22 @@ pub fn parse(response: &HttpResponse) -> Result<ProviderData, ProviderFailure> {
         }
     }
 
+    let asn = extract_table_text(&body, "ASN").and_then(|raw| parse::parse_asn(&raw));
+    let org = extract_table_text(&body, "Organization Name")
+        .or_else(|| extract_table_text(&body, "ISP Name"));
+    let hostname = extract_table_text(&body, "Hostname");
+    let datacenter_yes = flags
+        .iter()
+        .any(|&(factor, hit)| factor == RiskFactor::Datacenter && hit);
+    let company_usage = extract_table_text(&body, "Connection type")
+        .and_then(|raw| parse::usage_from_str(&raw))
+        .or_else(|| datacenter_yes.then_some(UsageType::Hosting));
+
     Ok(ProviderData {
+        asn,
+        org,
+        hostname,
+        company_usage,
         score: Some(ScoreVerdict::Numeric {
             score,
             max: 100,
@@ -145,4 +164,51 @@ fn extract_row_flag(body: &str, label: &str) -> Option<bool> {
         }
     }
     None
+}
+
+fn extract_table_text(body: &str, label: &str) -> Option<String> {
+    for (pos, _) in body.match_indices(label) {
+        let before = body[..pos].trim_end();
+        let after = body[pos + label.len()..].trim_start();
+        if !before.ends_with("<th>") || !after.starts_with("</th>") {
+            continue;
+        }
+        let rest = after["</th>".len()..].trim_start();
+        let Some(td_body) = rest.strip_prefix("<td>") else {
+            continue;
+        };
+        let bounded = &td_body[..td_body.floor_char_boundary(512)];
+        let Some(end) = bounded.find("</td>") else {
+            continue;
+        };
+        let stripped = strip_html_tags(&bounded[..end]);
+        let decoded = decode_basic_entities(&stripped);
+        if let Some(clean) = parse::clean_place(&decoded) {
+            return Some(clean);
+        }
+    }
+    None
+}
+
+fn strip_html_tags(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut in_tag = false;
+    for ch in raw.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    out
+}
+
+fn decode_basic_entities(raw: &str) -> String {
+    raw.replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
 }

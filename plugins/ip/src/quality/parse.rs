@@ -316,13 +316,16 @@ pub fn split_asn_org(raw: &str) -> (Option<u32>, Option<String>) {
 pub fn usage_from_str(raw: &str) -> Option<UsageType> {
     let lower = raw.trim().to_ascii_lowercase();
     match lower.as_str() {
-        "isp" | "residential" | "fixed line isp" | "comcast" => Some(UsageType::Residential),
-        "hosting" | "datacenter" | "data center" | "dch" | "cloud" | "server" => {
-            Some(UsageType::Hosting)
+        "isp" | "residential" | "fixed line isp" | "comcast" | "cable" | "dsl" | "adsl"
+        | "vdsl" | "fttx" | "ftth" | "fttb" | "fiber" | "fibre" | "broadband" | "dialup"
+        | "dial-up" => Some(UsageType::Residential),
+        "hosting" | "datacenter" | "data center" | "dch" | "cloud" | "server" | "colocation"
+        | "colo" => Some(UsageType::Hosting),
+        "business" | "corporate" | "commercial" | "com" | "banking" | "enterprise" => {
+            Some(UsageType::Business)
         }
-        "business" | "corporate" | "commercial" | "com" | "banking" => Some(UsageType::Business),
-        "mobile" | "cellular" | "wireless" | "mob" => Some(UsageType::Mobile),
-        "education" | "edu" | "university" | "college" => Some(UsageType::Education),
+        "mobile" | "cellular" | "wireless" | "mob" | "wwan" => Some(UsageType::Mobile),
+        "education" | "edu" | "university" | "college" | "school" => Some(UsageType::Education),
         "government" | "gov" | "military" | "mil" => Some(UsageType::Government),
         "cdn" | "content delivery network" => Some(UsageType::ContentDelivery),
         _ => None,

@@ -99,14 +99,24 @@ pub fn parse(response: &HttpResponse) -> Result<ProviderData, ProviderFailure> {
                     .and_then(parse::clean_text)
             })
     });
+    let rir = conn
+        .and_then(|c| c.get("rir"))
+        .and_then(Value::as_str)
+        .and_then(parse::rir_name);
+    let asn_usage = conn
+        .and_then(|c| c.get("type"))
+        .and_then(Value::as_str)
+        .and_then(parse::usage_from_str);
 
     Ok(ProviderData {
         asn,
         org,
+        rir,
         geo_country,
         city,
         region,
         timezone,
+        asn_usage,
         ..ProviderData::default()
     })
 }

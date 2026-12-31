@@ -1,5 +1,5 @@
 //! IP reputation (`ip.quality`): evaluates the host's public IPv4 and IPv6 addresses across ten
-//! unauthenticated intelligence and GeoIP sources, 25 public DNSBL zones, and eight mail providers'
+//! unauthenticated intelligence and GeoIP sources, 25 public DNSBL zones, and ten mail providers'
 //! inbound MX servers on TCP port 25.
 
 pub mod country;

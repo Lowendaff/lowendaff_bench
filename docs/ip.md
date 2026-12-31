@@ -20,7 +20,7 @@
 1. **10 源网络身份聚合、RIR 注册局归属与多源地理位置对照表**：
    - 并发查询 10 个免 API Key 权威数据源：`Scamalytics`、`ProxyCheck`、`ipapi.is`、`GreyNoise`、`Shodan`（InternetDB）、`RIPEstat`、`IPinfo`、`Cloudflare`（`/cdn-cgi/trace`）、`DB-IP` 与 `IPWHOIS`。
    - **RIR 注册局信息与 5 源独立地理位置子表（`Geolocation`）**：优先从 RIPEstat 的五大 RIR 官方每日分配账本（`rir-stats-country` / `delegated-*-extended-latest`）提取 IP 段顶层注册局与注册国家码（如 `RIPE (DE)`、`ARIN (US)`；在 `whois` 回退解析时自动过滤客户子段 `ASSIGNED PA` / `SUB-ALLOCATED PA` 等自填定位属性，确保反映真实顶层注册局分配）；同时在独立的 **地理位置（`Geolocation`）** 子表中并列展示 5 家独立定位源（`IPinfo`、`Cloudflare`、`IPWHOIS`、`DB-IP`、`ipapi.is`；不含底层复用 `DB-IP` 的 `ProxyCheck`，且对本机直连 `Cloudflare /cdn-cgi/trace` 严格校验回显 `ip=` 与待测地址一致）各自返回的国家码及城市/州省（不做黑盒投票聚合或主观的“原生/广播 IP”判定）。
-   - **双 ISP 识别（`ASN type` vs `Company type`）与多源类型对照**：分别解析自治系统运营商类型（`ASN type`）与 IP 段持有机构类型（`Company type`），归一为家庭宽带（`residential`）、机房托管（`hosting`）、企业专线（`business`）、蜂窝移动网络（`mobile`）、教育科研网（`education`）、政府机构（`government`）或 CDN（`cdn`）。当 `ASN type` 与 `Company type` 同为家庭宽带时，自动标注 **`dual ISP`（双 ISP）**，若不同数据源对 `ASN type` 存在分歧亦一并列出。
+   - **双 ISP 识别（`ASN type` vs `Company type`）与多源交叉推导**：分别解析自治系统运营商类型（`ASN type`，融合 `ipapi.is`、`IPWHOIS`、`ProxyCheck` 与 `Shodan`）与 IP 段接入/持有机构类型（`Company type`，融合 `ipapi.is`、`Scamalytics` 物理接入类型 `cable`/`dsl`/`fttx`/`wireless` 及机房核验标记，在免费层 `ipapi.is` 省略嵌套 `company.type` 时依然能独立区分“ISP 自治域下的机房服务器子段”与“真双 ISP 家宽”），归一为家庭宽带（`residential`）、机房托管（`hosting`）、企业专线（`business`）、蜂窝移动网络（`mobile`）、教育科研网（`education`）、政府机构（`government`）或 CDN（`cdn`）。当 `ASN type` 与 `Company type` 同为家庭宽带时，自动标注 **`dual ISP`（双 ISP）**，若不同数据源对 `ASN type` 存在分歧亦一并列出。
 
 2. **多源欺诈评分、威胁情报与 7 类风险因子投票**：
    - **欺诈与安全评分表**：并列展示 IPv4 / IPv6 在 `Scamalytics`（`0-100` 欺诈分）、`ProxyCheck`（`0-100` 风险分）、`ipapi.is`（滥用比率与风险等级）、`GreyNoise`（近 90 天公网扫描行为噪音分类与 RIOT 良性服务标记）以及 `Shodan`（历史暴露开放端口数、关联 CVE 漏洞数与威胁标签）的结果。
@@ -30,8 +30,8 @@
    - 读取本机 `/etc/resolv.conf` 中的最多前 3 个有效递归 DNS 服务器，以 12 并发构造反向 IP 域名查询（IPv4 覆盖 24 个区域如 `Spamhaus ZEN`、`SpamCop`、`Barracuda`、`SORBS`、`UCEPROTECT L1` 等；IPv6 按半字节逆序 nibble 格式覆盖 9 个支持 IPv6 的区域）。
    - **RFC 5782 策略拒绝过滤**：当主机使用 `8.8.8.8` / `1.1.1.1` 等大型公共递归解析器查询 Spamhaus 等区域时，对方常返回 `127.255.255.254` 等策略拒绝码而非真实黑名单命中；插件会将 `127.255.255.0/24` 段及非 `127.0.0.0/8` 劫持响应严格归类为 **`refused`**，仅将合法的 `127.x.y.z` 列表码计为黑名单命中（UDP 截断时自动回退至 TCP DNS 重查）。
 
-4. **TCP 25 端口连通性与 8 大邮局入站 MX 问候探测**：
-   - 针对 `Gmail`、`Outlook`、`Yahoo`、`iCloud`、`Proton Mail`、`Fastmail`、`QQ Mail` 与 `163 Mail` 共 8 家全球及中文主流邮箱的入站 MX 服务器，分别在 IPv4 与 IPv6 上向 TCP **25 端口**发起连接（单目标超时 5 秒）。
+4. **TCP 25 端口连通性与 10 大邮局入站 MX 问候探测**：
+   - 针对 `Gmail`、`Outlook`、`Yahoo`、`iCloud`、`Proton Mail`、`Fastmail`、`Mail.ru`、`GMX`、`QQ Mail` 与 `163 Mail` 共 10 家全球、欧洲/俄语区及中文主流邮箱的入站 MX 服务器，分别在 IPv4 与 IPv6 上向 TCP **25 端口**发起连接（单目标超时 5 秒）。
    - **严格非侵入式握手**：连接建立后仅读取服务端首行三位数字 SMTP Banner 状态码（`2xx` 如 `220` 记为可投递，`4xx`/`5xx` 记为连接期被拒，全部超时/拒绝则判定机房封禁了出站 25 端口），随后**立即发送 `QUIT\r\n` 断开连接**，绝不发送 `HELO`/`EHLO`、`MAIL FROM` 或任何邮件正文。
 
 ### 隐私保护与命令行开关

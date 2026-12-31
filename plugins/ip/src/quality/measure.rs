@@ -203,6 +203,7 @@ pub fn aggregate(
         "ipwhois",
         "proxycheck",
         "shodan",
+        "scamalytics",
     ];
     let asn = priority_ids
         .iter()
@@ -226,19 +227,25 @@ pub fn aggregate(
             .iter()
             .find_map(|id| find_ok(id).and_then(|d| d.org.clone())),
     };
-    let hostname = ["ipinfo", "shodan"]
+    let hostname = ["ipinfo", "shodan", "scamalytics"]
         .iter()
         .find_map(|id| find_ok(id).and_then(|d| d.hostname.clone()));
-    let rir = ["ripestat", "ipapi"]
+    let rir = ["ripestat", "ipapi", "ipwhois"]
         .iter()
         .find_map(|id| find_ok(id).and_then(|d| d.rir.clone()));
     let registered_country = ["ripestat", "ipapi"]
         .iter()
         .find_map(|id| find_ok(id).and_then(|d| d.registered_country.clone()));
-    let asn_usage = ["ipapi", "proxycheck", "shodan"]
-        .iter()
-        .find_map(|id| find_ok(id).and_then(|d| d.asn_usage));
-    let company_usage = find_ok("ipapi").and_then(|d| d.company_usage);
+    let asn_usage = resolve_asn_usage(
+        find_ok("ipapi").and_then(|d| d.asn_usage),
+        find_ok("ipwhois").and_then(|d| d.asn_usage),
+        find_ok("proxycheck").and_then(|d| d.asn_usage),
+        find_ok("shodan").and_then(|d| d.asn_usage),
+    );
+    let company_usage = find_ok("ipapi")
+        .and_then(|d| d.company_usage)
+        .or_else(|| find_ok("scamalytics").and_then(|d| d.company_usage))
+        .or_else(|| corroborated_company_usage(intel));
     let usage = company_usage.or(asn_usage);
     let dual_isp = match (asn_usage, company_usage) {
         (Some(asn_t), Some(comp_t)) => {
@@ -247,7 +254,7 @@ pub fn aggregate(
         _ => None,
     };
     let mut usage_sources = Vec::new();
-    for id in ["ipapi", "proxycheck", "shodan"] {
+    for id in ["ipapi", "ipwhois", "scamalytics", "proxycheck", "shodan"] {
         if let Some((spec, Ok(data))) = intel.iter().find(|(s, _)| s.id == id)
             && (data.asn_usage.is_some() || data.company_usage.is_some())
         {
@@ -340,6 +347,74 @@ pub fn aggregate(
 }
 
 const GEO_PROVIDER_IDS: [&str; 5] = ["ipinfo", "cloudflare", "ipwhois", "dbip", "ipapi"];
+
+fn resolve_asn_usage(
+    ipapi: Option<UsageType>,
+    ipwhois: Option<UsageType>,
+    proxycheck: Option<UsageType>,
+    shodan: Option<UsageType>,
+) -> Option<UsageType> {
+    if ipapi.is_some() {
+        return ipapi;
+    }
+    // IPWHOIS uses a 5-class taxonomy without `mobile` or `cdn` (folding wireless carriers into
+    // `isp` and edge CDNs into `hosting`); preserve specific `Mobile` / `ContentDelivery` signals.
+    if proxycheck == Some(UsageType::Mobile)
+        && matches!(ipwhois, None | Some(UsageType::Residential))
+    {
+        return Some(UsageType::Mobile);
+    }
+    if shodan == Some(UsageType::ContentDelivery)
+        && matches!(ipwhois, None | Some(UsageType::Hosting))
+    {
+        return Some(UsageType::ContentDelivery);
+    }
+    ipwhois.or(proxycheck).or(shodan)
+}
+
+fn corroborated_company_usage(
+    intel: &[(Provider, Result<ProviderData, ProviderFailure>)],
+) -> Option<UsageType> {
+    let find_ok = |id: &str| -> Option<&ProviderData> {
+        intel
+            .iter()
+            .find_map(|(spec, res)| (spec.id == id).then(|| res.as_ref().ok()).flatten())
+    };
+    let any_datacenter_flagged = intel.iter().any(|(_, res)| {
+        res.as_ref().is_ok_and(|data| {
+            data.flags
+                .iter()
+                .any(|&(factor, hit)| factor == RiskFactor::Datacenter && hit)
+        })
+    });
+
+    // When Scamalytics explicitly verified `Datacenter: No` / `Server: No` on an IP block whose
+    // `Connection type` is `n/a` (common on European FTTH/broadband ISPs), pair that block-level
+    // non-datacenter check with the WHOIS/intelligence connection usage.
+    if let Some(scam) = find_ok("scamalytics") {
+        let verified_non_dc = scam
+            .flags
+            .iter()
+            .any(|&(factor, hit)| factor == RiskFactor::Datacenter && !hit);
+        if verified_non_dc && !any_datacenter_flagged {
+            return find_ok("ipwhois")
+                .and_then(|d| d.asn_usage)
+                .or_else(|| find_ok("proxycheck").and_then(|d| d.asn_usage))
+                .filter(|&u| u != UsageType::Hosting);
+        }
+        return None;
+    }
+
+    // When Scamalytics was unavailable (e.g. WAF challenge or timeout), accept `company_usage`
+    // only when IPWHOIS and ProxyCheck independently agree and no source flagged `Datacenter`.
+    let whois_u = find_ok("ipwhois").and_then(|d| d.asn_usage)?;
+    let pc_u = find_ok("proxycheck").and_then(|d| d.asn_usage)?;
+    if whois_u == pc_u && (whois_u == UsageType::Hosting || !any_datacenter_flagged) {
+        Some(whois_u)
+    } else {
+        None
+    }
+}
 
 fn collect_geolocation(
     intel: &[(Provider, Result<ProviderData, ProviderFailure>)],

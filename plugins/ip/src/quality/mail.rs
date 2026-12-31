@@ -1,4 +1,4 @@
-//! Outbound TCP port-25 SMTP banner checks across eight major global and regional mail providers.
+//! Outbound TCP port-25 SMTP banner checks across ten major global and regional mail providers.
 
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -29,8 +29,8 @@ pub struct MailTarget {
     pub mx: &'static str,
 }
 
-/// Eight major global and regional email providers checked on port 25.
-pub const PROVIDERS: [MailTarget; 8] = [
+/// Ten major global and regional email providers checked on port 25.
+pub const PROVIDERS: [MailTarget; 10] = [
     MailTarget {
         id: "gmail",
         name: "Gmail",
@@ -60,6 +60,16 @@ pub const PROVIDERS: [MailTarget; 8] = [
         id: "fastmail",
         name: "Fastmail",
         mx: "in1-smtp.messagingengine.com",
+    },
+    MailTarget {
+        id: "mailru",
+        name: "Mail.ru",
+        mx: "mxs.mail.ru",
+    },
+    MailTarget {
+        id: "gmx",
+        name: "GMX",
+        mx: "mx00.emig.gmx.net",
     },
     MailTarget {
         id: "qq",
