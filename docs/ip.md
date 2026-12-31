@@ -2,7 +2,7 @@
 
 [返回文档目录](README.md) | [简体中文首页](../README.zh-CN.md)
 
-`[IP]` 章节完全由 Rust 原生双栈直连探针驱动（无需下载任何外部工具，且**强制绕过 `HTTPS_PROXY` / `ALL_PROXY` 等代理环境变量**），分别从安全声誉与区域内容可用性两个维度评估主机的公网 IPv4 与 IPv6 地址：**`ip.quality`** 检测 IP 纯净度、RIR 注册局归属、多源地理位置明细、黑名单与 25 端口发信能力；**`ip.media`** 检测全球五大洲 68 个流媒体与在线平台的解锁状态。
+`[IP]` 章节完全由 Rust 原生双栈直连探针驱动（无需下载任何外部工具，且**强制绕过 `HTTPS_PROXY` / `ALL_PROXY` 等代理环境变量**），分别从安全声誉与内容/服务可用性两个维度评估主机的公网 IPv4 与 IPv6 地址：**`ip.quality`** 检测 IP 纯净度、RIR 注册局归属、多源地理位置明细、黑名单与 25 端口发信能力；**`ip.media`** 检测全球五大洲流媒体、主流 AI 平台与搜索/社区风控共 7 大分组 77 项服务的解锁状态。
 
 ---
 
@@ -53,24 +53,27 @@ sudo ./lowendaff-bench --only ip.quality --no-mail
 | 超时上限 | `5 分钟` |
 
 ### 测试逻辑
-1. **五大区域分组、68 个平台双栈直连检测**：
-   - 平台名录按地理区域划分为五组：`global`（12）、`asia`（24）、`europe`（14）、`americas`（10）与 `oceania`（8），共 68 项；各组名录与平台 ID 定义见 [`plugins/ip/src/media/platforms/mod.rs`](../plugins/ip/src/media/platforms/mod.rs)。
-   - 每个区域内部以最多 **10 个平台并发** 推进，每完成一个大洲分组立即向编排器发布阶段性结果；每个平台均分别绑定 IPv4 客户端与 IPv6 客户端独立探测（默认携带 `Accept-Encoding: gzip` 并在内存上限内透明解压），针对 SPA 平台优先调用官方匿名设备令牌、GraphQL 地区会话、Cloudflare `cdn-cgi/trace` 或免登直播/VOD 授权接口，互不串栈。
-2. **精细化解锁状态与“原生直连 vs DNS 解锁”取证**：
-   - `yes (XX, native)` / `yes (XX, DNS)`：完整解锁非自制版权内容，附带两位地区代码（如 `JP`、`US`）及解锁方式——通过对比本机 `/etc/hosts`、不存在子域名通配解析（`SmartDNS` / `dnsmasq` 规则）、公共基线递归 DNS 的 `CNAME` 别名链剥离特征及跨平台 SNI 代理网段汇聚特征，自动识别该平台是由本机出口 IP **原生直连解锁（`native`）** 还是经由商家内建 **DNS 劫持代理（`DNS`）** 解锁。
+1. **七大分组（五大区域 + AI 平台 + 网页风控）、77 个服务双栈直连检测**：
+   - 平台名录划分为七组：`global`（12）、`asia`（25，含爱奇艺国际版 `iq.com`）、`europe`（14）、`americas`（10）、`oceania`（8）、`ai`（5：`ChatGPT`、`Claude`、`Google Gemini`、`Grok`、`Meta AI`）与 `web`（3：`Google Search`、`Reddit`、`Wikipedia`），共 77 项；各组名录与平台 ID 定义见 [`plugins/ip/src/media/platforms/mod.rs`](../plugins/ip/src/media/platforms/mod.rs)。
+   - 每个分组内部以最多 **10 个平台并发** 推进，每完成一组立即向编排器发布阶段性结果；每个平台均分别绑定 IPv4 客户端与 IPv6 客户端独立探测（默认携带 `Accept-Encoding: gzip` 并在内存上限内透明解压），针对 SPA 平台优先调用官方匿名状态接口、只读权限查询、Cloudflare `cdn-cgi/trace` 或免登直播/VOD 授权接口，互不串栈。
+2. **精细化解锁状态、客户端范围与“原生直连 vs DNS 解锁”取证**：
+   - `yes (XX, native)` / `yes (XX, DNS)`：完整解锁，附带两位地区代码（如 `JP`、`US`）及解锁方式——通过对比本机 `/etc/hosts`、不存在子域名通配解析（`SmartDNS` / `dnsmasq` 规则）、公共基线递归 DNS 的 `CNAME` 别名链剥离特征及跨平台 SNI 代理网段汇聚特征，自动识别该平台是由本机出口 IP **原生直连解锁（`native`）** 还是经由商家内建 **DNS 劫持代理（`DNS`）** 解锁。
+   - `yes (XX, IDC, native)`：如 TikTok 首页返回数据中心等待壳而经由 `/explore` 回退取得 SSR 区域时的机房标记解锁状态。
+   - `web only (XX, native)` / `app only (XX, native)`：如 ChatGPT 仅网页端可用（移动端 API 被拦截）或仅移动客户端 API 可用。
    - `originals only (XX, native)` / `originals only (XX, DNS)`：如 Netflix 仅可观看自制剧集（非自制剧测试片源受限）。
-   - `no` / `no (CN)` / `no (coming soon)` / `no (proxy detected)`：平台明确不可用（含 Akamai EdgeScape 标准 `403 Access Denied` 地域封锁）、中国大陆限制、即将上线或被平台识别为代理/机房节点。
-   - `blocked (WAF)`：平台返回 Cloudflare Turnstile、DataDome、Akamai Bot Manager（`sec-cpt-if`）等人机验证或 WAF 质询，探针不尝试绕过。
+   - `no` / `no (CN)` / `no (coming soon)` / `no (proxy detected)`：平台明确不可用（含 Akamai EdgeScape 标准 `403 Access Denied` 地域封锁）、中国大陆限制、即将上线或被平台识别为代理/机房节点（如 Reddit 机房风控、OpenAI `Disallowed ISP`）。
+   - `no (CAPTCHA)` / `read-only (edit blocked)`：如 Google Search 触发 `/sorry/` 异常流量人机验证，或 Wikipedia 正常只读访问但当前匿名 IP 段被 MediaWiki 禁止编辑（全程仅通过只读 `GET api.php` `intestactions=edit` 查询权限，绝不发起任何写入请求）。
+   - `blocked (WAF)`：平台返回 Cloudflare Turnstile、DataDome、Akamai Bot Manager（`sec-cpt-if`）或 Meta JS 验证等人机验证质询，探针不尝试绕过亦不伪造爬虫身份。
    - `rate limited`：触发 `HTTP 429` 频率限制。
    - `no IPv4 address` / `no IPv6 address`：平台域名本身未配置该协议族的地址。
    - `timed out`：探针超时。
    - `error`：响应没有给出可判定的地区或许可信息（页面全球可达、接口已失效或仅返回业务错误码），表格下方 `Note` 给出具体原因；该状态不推断解锁结果。
-3. **合规反爬边界（绝不绕过人机验证）**：
-   - 当目标平台返回 Cloudflare Turnstile、reCAPTCHA、hCaptcha 等人机验证或 WAF 质询页面时，探针**立即停止对该平台的后续请求并如实标记为 `blocked (WAF)`**，绝不尝试计算工作量证明、模拟浏览器绕过或借用第三方缓存结果。
+3. **合规反爬边界（绝不绕过人机验证、绝不发起写操作）**：
+   - 当目标平台返回 Cloudflare Turnstile、reCAPTCHA、hCaptcha、Google `/sorry/` 等人机验证或 WAF 质询页面时，探针**立即停止对该平台的后续请求并如实标记为 `blocked (WAF)` 或 `no (CAPTCHA)`**，绝不尝试计算工作量证明、伪造搜索引擎爬虫 User-Agent、模拟浏览器绕过或借用第三方缓存结果；对 Wikipedia 亦严格采用只读权限校验接口。
 
-### `--media-groups` 命令行区域枚举与示例
-- 可选值：`global`（全球跨国平台）、`asia`（亚洲）、`europe`（欧洲）、`americas`（美洲）、`oceania`（大洋洲）或 `all`（默认，检测全部 68 个平台）。
+### `--media-groups` 命令行分组枚举与示例
+- 可选值：`global`（全球跨国平台）、`asia`（亚洲）、`europe`（欧洲）、`americas`（美洲）、`oceania`（大洋洲）、`ai`（AI 平台）、`web`（搜索与社区风控）或 `all`（默认，检测全部 77 个服务）。
 ```sh
-# 仅检测全球通用平台与亚洲流媒体平台
-sudo ./lowendaff-bench --only ip.media --media-groups global,asia
+# 仅检测全球通用平台、AI 平台与网页风控
+sudo ./lowendaff-bench --only ip.media --media-groups global,ai,web
 ```

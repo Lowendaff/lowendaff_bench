@@ -391,7 +391,7 @@ impl TuiWords for Japanese {
     }
 
     fn tui_default_media_note(&self) -> &'static str {
-        "地域未選択時は世界 5 地域のすべての配信サービスを判定します。"
+        "未選択時は 5 地域・AI・Web の全 7 グループをすべて判定します。"
     }
 
     fn tui_masked(&self) -> &'static str {

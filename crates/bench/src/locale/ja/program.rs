@@ -166,8 +166,8 @@ impl ProgramWords for Japanese {
     }
 
     fn help_media_groups(&self) -> String {
-        "ip.media の地域グループ：カンマ区切りの global, asia, europe, \
-         americas, oceania、または all"
+        "ip.media の対象グループ：カンマ区切りの global, asia, europe, \
+         americas, oceania, ai, web、または all"
             .to_owned()
     }
 

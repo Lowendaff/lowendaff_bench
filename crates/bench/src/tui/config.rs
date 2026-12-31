@@ -38,8 +38,10 @@ pub const TCPING_GROUPS: [&str; 4] = ["china", "china-premium", "global", "all"]
 /// Route tracing group codes in UI display order.
 pub const TRACE_GROUPS: [&str; 4] = ["services", "china", "international", "all"];
 
-/// Streaming media region codes in UI display order.
-pub const MEDIA_GROUPS: [&str; 6] = ["global", "asia", "europe", "americas", "oceania", "all"];
+/// Streaming, AI, and web group codes in UI display order.
+pub const MEDIA_GROUPS: [&str; 8] = [
+    "global", "asia", "europe", "americas", "oceania", "ai", "web", "all",
+];
 
 /// Per-plugin configurable parameters, initialized to the plugin's standard defaults.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,10 +133,10 @@ pub enum ItemParams {
         /// Whether to probe outbound TCP port 25 against mail providers.
         mail: bool,
     },
-    /// `ip.media` streaming unlock parameters.
+    /// `ip.media` streaming, AI, and web unlock parameters.
     IpMedia {
-        /// Selected regional groups (`global`, `asia`, `europe`, `americas`, `oceania`, `all`).
-        groups: [bool; 6],
+        /// Selected groups (`global`, `asia`, `europe`, `americas`, `oceania`, `ai`, `web`, `all`).
+        groups: [bool; 8],
         /// Comma-separated platform IDs; overrides `groups` when non-empty.
         services: String,
     },
@@ -190,7 +192,7 @@ impl ItemParams {
                 mail: true,
             },
             "ip.media" => Self::IpMedia {
-                groups: [false; 6],
+                groups: [false; 8],
                 services: String::new(),
             },
             _ => Self::Fixed,
@@ -244,7 +246,7 @@ impl ItemParams {
                 mail: false,
             },
             "ip.media" => Self::IpMedia {
-                groups: [false; 6],
+                groups: [false; 8],
                 services: String::new(),
             },
             _ => Self::Fixed,
@@ -519,12 +521,12 @@ impl ItemParams {
                 }
             }
             Self::IpMedia { groups, services } => {
-                let chosen: Vec<String> = if groups[5] {
+                let chosen: Vec<String> = if groups[7] {
                     vec!["all".to_owned()]
                 } else {
-                    MEDIA_GROUPS[..5]
+                    MEDIA_GROUPS[..7]
                         .iter()
-                        .zip(groups[..5].iter())
+                        .zip(groups[..7].iter())
                         .filter(|(_, on)| **on)
                         .map(|(code, _)| (*code).to_owned())
                         .collect()
@@ -1477,7 +1479,7 @@ impl TuiConfig {
                 _ => {}
             },
             ItemParams::IpMedia { groups, services } => {
-                if (1..=6).contains(&field_idx) {
+                if (1..=8).contains(&field_idx) {
                     item.enabled = true;
                     toggle_media_group(groups, field_idx - 1);
                     if groups.iter().any(|on| *on) {
@@ -1777,11 +1779,11 @@ impl TuiConfig {
                 _ => {}
             },
             ItemParams::IpMedia { groups, services } => {
-                if field_idx == 7 {
+                if field_idx == 9 {
                     let norm = normalize_csv(trimmed);
                     if !norm.is_empty() {
                         item.enabled = true;
-                        *groups = [false; 6];
+                        *groups = [false; 8];
                     }
                     *services = norm;
                 }
@@ -1903,13 +1905,13 @@ fn toggle_trace_group(groups: &mut [bool; 4], idx: usize) {
     }
 }
 
-fn toggle_media_group(groups: &mut [bool; 6], idx: usize) {
-    if idx == 5 {
-        let next = !groups[5];
-        *groups = [next; 6];
-    } else if idx < 5 {
+fn toggle_media_group(groups: &mut [bool; 8], idx: usize) {
+    if idx == 7 {
+        let next = !groups[7];
+        *groups = [next; 8];
+    } else if idx < 7 {
         groups[idx] = !groups[idx];
-        groups[5] = groups[..5].iter().all(|on| *on);
+        groups[7] = groups[..7].iter().all(|on| *on);
     }
 }
 

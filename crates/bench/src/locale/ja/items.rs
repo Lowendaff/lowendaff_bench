@@ -1097,6 +1097,8 @@ impl MediaWords for Japanese {
             "europe" => "欧州",
             "americas" => "北米・中南米",
             "oceania" => "オセアニア",
+            "ai" => "AI サービス",
+            "web" => "Web・コミュニティ",
             _ => "その他",
         }
     }
@@ -1133,12 +1135,56 @@ impl MediaWords for Japanese {
         }
     }
 
+    fn media_web_only(&self, region: Option<&str>, unlock: Option<&str>) -> String {
+        let mode = match unlock {
+            Some("native") => Some("ネイティブ"),
+            Some("dns") => Some("DNS"),
+            _ => None,
+        };
+        match (region, mode) {
+            (Some(reg), Some(how)) => format!("Web のみ ({reg}, {how})"),
+            (Some(reg), None) => format!("Web のみ ({reg})"),
+            (None, Some(how)) => format!("Web のみ ({how})"),
+            (None, None) => "Web のみ".to_owned(),
+        }
+    }
+
+    fn media_app_only(&self, region: Option<&str>, unlock: Option<&str>) -> String {
+        let mode = match unlock {
+            Some("native") => Some("ネイティブ"),
+            Some("dns") => Some("DNS"),
+            _ => None,
+        };
+        match (region, mode) {
+            (Some(reg), Some(how)) => format!("アプリのみ ({reg}, {how})"),
+            (Some(reg), None) => format!("アプリのみ ({reg})"),
+            (None, Some(how)) => format!("アプリのみ ({how})"),
+            (None, None) => "アプリのみ".to_owned(),
+        }
+    }
+
+    fn media_idc(&self, region: Option<&str>, unlock: Option<&str>) -> String {
+        let mode = match unlock {
+            Some("native") => Some("ネイティブ"),
+            Some("dns") => Some("DNS"),
+            _ => None,
+        };
+        match (region, mode) {
+            (Some(reg), Some(how)) => format!("視聴可 ({reg}, IDC, {how})"),
+            (Some(reg), None) => format!("視聴可 ({reg}, IDC)"),
+            (None, Some(how)) => format!("視聴可 (IDC, {how})"),
+            (None, None) => "視聴可 (IDC)".to_owned(),
+        }
+    }
+
     fn media_cell(&self, cell: MediaCell, ipv6: bool) -> &'static str {
         match cell {
             MediaCell::No => "不可",
             MediaCell::NoChina => "不可 (CN)",
             MediaCell::ComingSoon => "提供予定",
             MediaCell::ProxyDetected => "不可 (プロキシ検出)",
+            MediaCell::Captcha => "不可 (CAPTCHA 要求)",
+            MediaCell::EditBlocked => "閲覧のみ (編集制限)",
             MediaCell::BlockedWaf => "ブロック (WAF)",
             MediaCell::RateLimited => "レート制限",
             MediaCell::NoAddress => {

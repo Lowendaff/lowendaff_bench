@@ -7,7 +7,7 @@ use bench_api::ToolVersion;
 use serde::Deserialize;
 use serde::Serialize;
 
-/// Geographic region group of a streaming service.
+/// Geographic or functional group of a probed service.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Group {
@@ -21,16 +21,22 @@ pub enum Group {
     Americas,
     /// Australian and New Zealand streaming platforms.
     Oceania,
+    /// Conversational and generative AI platforms.
+    Ai,
+    /// Search and community web services sensitive to IP reputation.
+    Web,
 }
 
 impl Group {
     /// Every group in display and probe order.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::Global,
         Self::Asia,
         Self::Europe,
         Self::Americas,
         Self::Oceania,
+        Self::Ai,
+        Self::Web,
     ];
 
     /// Identifier used in configuration and progress steps.
@@ -42,6 +48,8 @@ impl Group {
             Self::Europe => "europe",
             Self::Americas => "americas",
             Self::Oceania => "oceania",
+            Self::Ai => "ai",
+            Self::Web => "web",
         }
     }
 }
@@ -66,6 +74,10 @@ pub enum Choice {
     Americas,
     /// Oceanian platforms.
     Oceania,
+    /// Conversational and generative AI platforms.
+    Ai,
+    /// Search and community web platforms.
+    Web,
     /// Every group.
     All,
 }
@@ -80,6 +92,8 @@ impl Choice {
             Self::Europe => "europe",
             Self::Americas => "americas",
             Self::Oceania => "oceania",
+            Self::Ai => "ai",
+            Self::Web => "web",
             Self::All => "all",
         }
     }
@@ -95,6 +109,8 @@ impl Choice {
                 | (Self::Europe, Group::Europe)
                 | (Self::Americas, Group::Americas)
                 | (Self::Oceania, Group::Oceania)
+                | (Self::Ai, Group::Ai)
+                | (Self::Web, Group::Web)
         )
     }
 }
@@ -116,7 +132,7 @@ pub enum UnlockMode {
     Dns,
 }
 
-/// Additional detail when a streaming service refuses playback.
+/// Additional detail when a service refuses access or restricts an operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum Restriction {
     /// Redirected to Mainland China (`CN`), where the service does not operate.
@@ -125,12 +141,16 @@ pub enum Restriction {
     ComingSoon,
     /// Refused explicitly due to proxy, VPN or unblocker detection.
     ProxyDetected,
+    /// Challenged by an anti-abuse CAPTCHA page (such as Google Search `/sorry/`).
+    Captcha,
+    /// Read-only browsing works, while anonymous editing is IP-range blocked (Wikipedia).
+    EditBlocked,
 }
 
-/// Outcome of probing one streaming service over one IP family.
+/// Outcome of probing one service over one IP family.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub enum Verdict {
-    /// Full catalog unlocked, optionally naming the detected region or storefront.
+    /// Full catalog or service unlocked, optionally naming the detected region or storefront.
     Yes {
         /// Two-letter ISO 3166 region code (or `HK/MO`), when reported by the service.
         region: Option<String>,
@@ -140,7 +160,22 @@ pub enum Verdict {
         /// Two-letter ISO 3166 region code, when reported by the service.
         region: Option<String>,
     },
-    /// Geographic restriction or unsupported country.
+    /// Accessible via web browser entry only (mobile app API restricted or challenged).
+    WebOnly {
+        /// Two-letter ISO 3166 region code, when reported by the service.
+        region: Option<String>,
+    },
+    /// Accessible via mobile app API only (web browser entry restricted or challenged).
+    AppOnly {
+        /// Two-letter ISO 3166 region code, when reported by the service.
+        region: Option<String>,
+    },
+    /// Unlocked with datacenter-routed session handling (such as TikTok IDC shell fallback).
+    Idc {
+        /// Two-letter ISO 3166 region code, when reported by the service.
+        region: Option<String>,
+    },
+    /// Geographic restriction, anti-abuse block, or unsupported country.
     No {
         /// Specific restriction detail, if reported.
         restriction: Option<Restriction>,
@@ -172,16 +207,31 @@ impl Verdict {
         }
     }
 
+    /// Unlocked in `region` (uppercased) with datacenter session tagging.
+    #[must_use]
+    pub fn idc_in(region: impl Into<String>) -> Self {
+        Self::Idc {
+            region: Some(region.into().to_ascii_uppercase()),
+        }
+    }
+
     /// Blocked in the current region without further qualifier.
     #[must_use]
     pub const fn no() -> Self {
         Self::No { restriction: None }
     }
 
-    /// Whether this verdict represents an unlocked outcome (`Yes` or `OriginalsOnly`).
+    /// Whether this verdict represents an unlocked outcome.
     #[must_use]
     pub const fn is_unlocked(&self) -> bool {
-        matches!(self, Self::Yes { .. } | Self::OriginalsOnly { .. })
+        matches!(
+            self,
+            Self::Yes { .. }
+                | Self::OriginalsOnly { .. }
+                | Self::WebOnly { .. }
+                | Self::AppOnly { .. }
+                | Self::Idc { .. }
+        )
     }
 }
 

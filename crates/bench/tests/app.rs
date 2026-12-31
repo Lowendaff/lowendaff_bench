@@ -822,7 +822,7 @@ fn config_flag_is_rejected_and_enum_parameters_configure_plugins() {
         "--trace-groups",
         "services,china",
         "--media-groups",
-        "global,asia",
+        "global,asia,ai,web",
         "--no-dnsbl",
         "--no-mail",
         "--no-bgp-upload",
@@ -840,7 +840,15 @@ fn config_flag_is_rejected_and_enum_parameters_configure_plugins() {
         parsed.trace_groups,
         [TraceGroup::Services, TraceGroup::China]
     );
-    assert_eq!(parsed.media_groups, [MediaGroup::Global, MediaGroup::Asia]);
+    assert_eq!(
+        parsed.media_groups,
+        [
+            MediaGroup::Global,
+            MediaGroup::Asia,
+            MediaGroup::Ai,
+            MediaGroup::Web
+        ]
+    );
     assert!(parsed.no_dnsbl);
     assert!(parsed.no_mail);
     assert!(parsed.no_bgp_upload);

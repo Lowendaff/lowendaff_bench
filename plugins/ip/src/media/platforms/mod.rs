@@ -12,6 +12,8 @@ pub mod canal_plus;
 pub mod catchplay;
 pub mod cbc_gem;
 pub mod channel_4;
+pub mod chatgpt;
+pub mod claude;
 pub mod coupang_play;
 pub mod crave;
 pub mod crunchyroll;
@@ -21,9 +23,13 @@ pub mod dmm;
 pub mod espn_plus;
 pub mod france_tv;
 pub mod friday_video;
+pub mod gemini;
+pub mod google_search;
+pub mod grok;
 pub mod hamivideo;
 pub mod hoy_tv;
 pub mod hulu;
+pub mod iqiyi;
 pub mod itv_x;
 pub mod joyn;
 pub mod kayo_sports;
@@ -32,6 +38,7 @@ pub mod lemino;
 pub mod linetv;
 pub mod litv;
 pub mod max;
+pub mod meta_ai;
 pub mod mewatch;
 pub mod molotov;
 pub mod movistar_plus;
@@ -50,6 +57,7 @@ pub mod prime_video;
 pub mod radiko;
 pub mod rai_play;
 pub mod rakuten_tv;
+pub mod reddit;
 pub mod rtl_plus;
 pub mod seven_plus;
 pub mod sky_go;
@@ -67,6 +75,7 @@ pub mod u_next;
 pub mod viaplay;
 pub mod viu;
 pub mod wavve;
+pub mod wikipedia;
 pub mod youtube;
 pub mod zdf;
 
@@ -113,9 +122,10 @@ pub const GLOBAL: [Platform; 12] = [
     mubi::SPEC,
 ];
 
-/// Asian streaming platforms (24).
-pub const ASIA: [Platform; 24] = [
+/// Asian streaming platforms (25).
+pub const ASIA: [Platform; 25] = [
     bilibili::SPEC,
+    iqiyi::SPEC,
     bahamut::SPEC,
     viu::SPEC,
     mytvsuper::SPEC,
@@ -185,7 +195,19 @@ pub const OCEANIA: [Platform; 8] = [
     threenow::SPEC,
 ];
 
-/// Returns the continent roster orchestrated under `group`.
+/// Conversational and generative AI platforms (5).
+pub const AI: [Platform; 5] = [
+    chatgpt::SPEC,
+    claude::SPEC,
+    gemini::SPEC,
+    grok::SPEC,
+    meta_ai::SPEC,
+];
+
+/// Search and community web platforms sensitive to IP reputation (3).
+pub const WEB: [Platform; 3] = [google_search::SPEC, reddit::SPEC, wikipedia::SPEC];
+
+/// Returns the platform roster orchestrated under `group`.
 #[must_use]
 pub const fn in_group(group: Group) -> &'static [Platform] {
     match group {
@@ -194,5 +216,7 @@ pub const fn in_group(group: Group) -> &'static [Platform] {
         Group::Europe => &EUROPE,
         Group::Americas => &AMERICAS,
         Group::Oceania => &OCEANIA,
+        Group::Ai => &AI,
+        Group::Web => &WEB,
     }
 }

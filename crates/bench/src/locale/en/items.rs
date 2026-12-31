@@ -1139,6 +1139,8 @@ impl MediaWords for English {
             "europe" => "Europe",
             "americas" => "Americas",
             "oceania" => "Oceania",
+            "ai" => "AI platforms",
+            "web" => "Web & community",
             _ => "Other",
         }
     }
@@ -1175,12 +1177,56 @@ impl MediaWords for English {
         }
     }
 
+    fn media_web_only(&self, region: Option<&str>, unlock: Option<&str>) -> String {
+        let mode = match unlock {
+            Some("native") => Some("native"),
+            Some("dns") => Some("DNS"),
+            _ => None,
+        };
+        match (region, mode) {
+            (Some(reg), Some(how)) => format!("web only ({reg}, {how})"),
+            (Some(reg), None) => format!("web only ({reg})"),
+            (None, Some(how)) => format!("web only ({how})"),
+            (None, None) => "web only".to_owned(),
+        }
+    }
+
+    fn media_app_only(&self, region: Option<&str>, unlock: Option<&str>) -> String {
+        let mode = match unlock {
+            Some("native") => Some("native"),
+            Some("dns") => Some("DNS"),
+            _ => None,
+        };
+        match (region, mode) {
+            (Some(reg), Some(how)) => format!("app only ({reg}, {how})"),
+            (Some(reg), None) => format!("app only ({reg})"),
+            (None, Some(how)) => format!("app only ({how})"),
+            (None, None) => "app only".to_owned(),
+        }
+    }
+
+    fn media_idc(&self, region: Option<&str>, unlock: Option<&str>) -> String {
+        let mode = match unlock {
+            Some("native") => Some("native"),
+            Some("dns") => Some("DNS"),
+            _ => None,
+        };
+        match (region, mode) {
+            (Some(reg), Some(how)) => format!("yes ({reg}, IDC, {how})"),
+            (Some(reg), None) => format!("yes ({reg}, IDC)"),
+            (None, Some(how)) => format!("yes (IDC, {how})"),
+            (None, None) => "yes (IDC)".to_owned(),
+        }
+    }
+
     fn media_cell(&self, cell: MediaCell, ipv6: bool) -> &'static str {
         match cell {
             MediaCell::No => "no",
             MediaCell::NoChina => "no (CN)",
             MediaCell::ComingSoon => "no (coming soon)",
             MediaCell::ProxyDetected => "no (proxy detected)",
+            MediaCell::Captcha => "no (CAPTCHA)",
+            MediaCell::EditBlocked => "read-only (edit blocked)",
             MediaCell::BlockedWaf => "blocked (WAF)",
             MediaCell::RateLimited => "rate limited",
             MediaCell::NoAddress => {

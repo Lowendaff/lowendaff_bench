@@ -1,5 +1,5 @@
-//! Per-platform parser tests across all 68 streaming modules, anti-bot WAF challenges, rate
-//! limits, and unexpected responses.
+//! Per-platform parser tests across all 77 streaming, AI, and web modules, anti-bot WAF
+//! challenges, rate limits, and unexpected responses.
 
 use bench_api::HttpError;
 use bench_api::HttpResponse;
@@ -17,6 +17,8 @@ use plugin_ip::media::platforms::canal_plus;
 use plugin_ip::media::platforms::catchplay;
 use plugin_ip::media::platforms::cbc_gem;
 use plugin_ip::media::platforms::channel_4;
+use plugin_ip::media::platforms::chatgpt;
+use plugin_ip::media::platforms::claude;
 use plugin_ip::media::platforms::coupang_play;
 use plugin_ip::media::platforms::crave;
 use plugin_ip::media::platforms::crunchyroll;
@@ -26,9 +28,13 @@ use plugin_ip::media::platforms::dmm;
 use plugin_ip::media::platforms::espn_plus;
 use plugin_ip::media::platforms::france_tv;
 use plugin_ip::media::platforms::friday_video;
+use plugin_ip::media::platforms::gemini;
+use plugin_ip::media::platforms::google_search;
+use plugin_ip::media::platforms::grok;
 use plugin_ip::media::platforms::hamivideo;
 use plugin_ip::media::platforms::hoy_tv;
 use plugin_ip::media::platforms::hulu;
+use plugin_ip::media::platforms::iqiyi;
 use plugin_ip::media::platforms::itv_x;
 use plugin_ip::media::platforms::joyn;
 use plugin_ip::media::platforms::kayo_sports;
@@ -37,6 +43,7 @@ use plugin_ip::media::platforms::lemino;
 use plugin_ip::media::platforms::linetv;
 use plugin_ip::media::platforms::litv;
 use plugin_ip::media::platforms::max;
+use plugin_ip::media::platforms::meta_ai;
 use plugin_ip::media::platforms::mewatch;
 use plugin_ip::media::platforms::molotov;
 use plugin_ip::media::platforms::movistar_plus;
@@ -55,6 +62,7 @@ use plugin_ip::media::platforms::prime_video;
 use plugin_ip::media::platforms::radiko;
 use plugin_ip::media::platforms::rai_play;
 use plugin_ip::media::platforms::rakuten_tv;
+use plugin_ip::media::platforms::reddit;
 use plugin_ip::media::platforms::rtl_plus;
 use plugin_ip::media::platforms::seven_plus;
 use plugin_ip::media::platforms::sky_go;
@@ -72,6 +80,7 @@ use plugin_ip::media::platforms::u_next;
 use plugin_ip::media::platforms::viaplay;
 use plugin_ip::media::platforms::viu;
 use plugin_ip::media::platforms::wavve;
+use plugin_ip::media::platforms::wikipedia;
 use plugin_ip::media::platforms::youtube;
 use plugin_ip::media::platforms::zdf;
 
@@ -377,6 +386,10 @@ fn global_platform_modules_distinguish_full_originals_regions_and_restrictions()
         ),
     );
     assert_eq!(tiktok::parse(&tt_trace_tw), Verdict::yes_in("TW"));
+    assert_eq!(
+        tiktok::promote_idc(tiktok::parse(&tt_trace_tw)),
+        Verdict::idc_in("TW")
+    );
     assert_eq!(tiktok::parse(&tt_hk_redir), Verdict::no());
     assert_eq!(tiktok::parse(&tt_hk), Verdict::no());
     assert_eq!(
@@ -1449,5 +1462,251 @@ fn europe_americas_and_oceania_platform_modules_cover_every_regional_service() {
     assert_eq!(
         threenow::parse(&response(403, "https://x", &[], "Request blocked.")),
         Verdict::no()
+    );
+}
+
+#[test]
+fn ai_web_and_iqiyi_modules_distinguish_client_scopes_captchas_and_edit_blocks() {
+    // iQIYI International (`iq.com`): header, ntw -> TW normalization, and CN restriction.
+    assert_eq!(
+        iqiyi::parse(&response(
+            200,
+            "https://www.iq.com/",
+            &[("x-custom-client-ip", "203.0.113.9:ntw")],
+            ""
+        )),
+        Verdict::yes_in("TW")
+    );
+    assert_eq!(
+        iqiyi::parse(&response(
+            200,
+            "https://www.iq.com/",
+            &[],
+            r#"{"mod": "sg"}"#
+        )),
+        Verdict::yes_in("SG")
+    );
+    assert_eq!(
+        iqiyi::parse(&response(
+            200,
+            "https://www.iq.com/",
+            &[("x-custom-client-ip", "203.0.113.9:cn")],
+            ""
+        )),
+        Verdict::No {
+            restriction: Some(Restriction::ChinaMainland)
+        }
+    );
+
+    // ChatGPT: full Web + App, Web Only, App Only, Disallowed ISP, and unsupported country.
+    let gpt_trace_sg = response(
+        200,
+        "https://chatgpt.com/cdn-cgi/trace",
+        &[],
+        "fl=1\nloc=SG\n",
+    );
+    let gpt_trace_hk = response(
+        200,
+        "https://chatgpt.com/cdn-cgi/trace",
+        &[],
+        "fl=1\nloc=HK\n",
+    );
+    let gpt_web_ok = response(200, "https://chatgpt.com/", &[], "<title>ChatGPT</title>");
+    let gpt_ios_ok = response(
+        200,
+        "https://ios.chat.openai.com/public-api/mobile/server_status/v1",
+        &[],
+        r#"{"status":"normal","message":null}"#,
+    );
+    let gpt_ios_vpn = response(
+        403,
+        "https://ios.chat.openai.com/public-api/mobile/server_status/v1",
+        &[],
+        r#"{"cf_details":"Disallowed ISP"}"#,
+    );
+    let gpt_web_waf = response(
+        403,
+        "https://chatgpt.com/",
+        &[("cf-mitigated", "challenge")],
+        "",
+    );
+    assert_eq!(
+        chatgpt::parse(Some(&gpt_trace_sg), Some(&gpt_web_ok), Some(&gpt_ios_ok)),
+        Verdict::yes_in("SG")
+    );
+    assert_eq!(
+        chatgpt::parse(Some(&gpt_trace_sg), Some(&gpt_web_ok), Some(&gpt_ios_vpn)),
+        Verdict::WebOnly {
+            region: Some("SG".to_owned())
+        }
+    );
+    assert_eq!(
+        chatgpt::parse(Some(&gpt_trace_sg), Some(&gpt_web_waf), Some(&gpt_ios_ok)),
+        Verdict::AppOnly {
+            region: Some("SG".to_owned())
+        }
+    );
+    assert_eq!(
+        chatgpt::parse(Some(&gpt_trace_sg), Some(&gpt_web_waf), Some(&gpt_ios_vpn)),
+        Verdict::No {
+            restriction: Some(Restriction::ProxyDetected)
+        }
+    );
+    assert_eq!(
+        chatgpt::parse(Some(&gpt_trace_hk), Some(&gpt_web_waf), Some(&gpt_web_waf)),
+        Verdict::no()
+    );
+
+    // Claude, Gemini, Grok, and Meta AI.
+    let cl_trace_us = response(200, "https://claude.ai/cdn-cgi/trace", &[], "loc=US\n");
+    let cl_api_ok = response(405, "https://api.anthropic.com/v1/messages", &[], "");
+    assert_eq!(
+        claude::parse(Some(&cl_trace_us), &cl_api_ok),
+        Verdict::yes_in("US")
+    );
+    assert_eq!(
+        claude::parse(
+            Some(&gpt_trace_hk),
+            &response(403, "https://api.anthropic.com/v1/messages", &[], "")
+        ),
+        Verdict::no()
+    );
+
+    assert_eq!(
+        gemini::parse(&response(
+            200,
+            "https://gemini.google.com/?hl=en",
+            &[],
+            r#"["x","",2,1,200,"SGP",null]"#
+        )),
+        Verdict::yes_in("SG")
+    );
+    assert_eq!(
+        gemini::parse(&response(
+            200,
+            "https://gemini.google.com/?hl=en",
+            &[],
+            r#"["x","",2,1,200,"HKG",null]"#
+        )),
+        Verdict::no()
+    );
+    assert_eq!(
+        gemini::parse(&response(
+            302,
+            "https://www.google.com/sorry/index",
+            &[],
+            ""
+        )),
+        Verdict::No {
+            restriction: Some(Restriction::Captcha)
+        }
+    );
+
+    let gk_trace_jp = response(200, "https://grok.com/cdn-cgi/trace", &[], "loc=JP\n");
+    assert_eq!(
+        grok::parse(
+            Some(&gk_trace_jp),
+            &response(401, "https://api.x.ai/v1/models", &[], "")
+        ),
+        Verdict::yes_in("JP")
+    );
+    assert_eq!(
+        grok::parse(
+            Some(&response(200, "https://x", &[], "loc=RU\n")),
+            &response(403, "https://api.x.ai/v1/models", &[], "")
+        ),
+        Verdict::no()
+    );
+
+    assert_eq!(
+        meta_ai::parse(&response(
+            403,
+            "https://www.meta.ai/",
+            &[],
+            "<script>executeChallenge();</script>"
+        )),
+        Verdict::BlockedWaf
+    );
+    assert_eq!(
+        meta_ai::parse(&response(
+            200,
+            "https://www.meta.ai/",
+            &[],
+            r#"{"isAllowed":true,"tosRegion":"US"} KadabraRootContainer"#
+        )),
+        Verdict::yes_in("US")
+    );
+    assert_eq!(
+        meta_ai::parse(&response(
+            200,
+            "https://www.meta.ai/",
+            &[],
+            "AbraGeoBlockedErrorRoot"
+        )),
+        Verdict::no()
+    );
+
+    // Google Search, Reddit, and Wikipedia (read-only sandbox edit check).
+    assert_eq!(
+        google_search::parse(&response(
+            200,
+            "https://www.google.com/search?q=wikipedia",
+            &[],
+            "<title>wikipedia - Google Search</title>"
+        )),
+        Verdict::yes()
+    );
+    assert_eq!(
+        google_search::parse(&response(
+            302,
+            "https://www.google.com/search?q=wikipedia",
+            &[("location", "https://www.google.com/sorry/index?continue=x")],
+            ""
+        )),
+        Verdict::No {
+            restriction: Some(Restriction::Captcha)
+        }
+    );
+
+    assert_eq!(
+        reddit::parse(&response(
+            200,
+            "https://www.reddit.com/",
+            &[],
+            "<title>Reddit</title>"
+        )),
+        Verdict::yes()
+    );
+    assert_eq!(
+        reddit::parse(&response(
+            403,
+            "https://www.reddit.com/",
+            &[],
+            "Whoa there, pardner! Your request has been blocked by network security."
+        )),
+        Verdict::No {
+            restriction: Some(Restriction::ProxyDetected)
+        }
+    );
+
+    assert_eq!(
+        wikipedia::parse(&response(
+            200,
+            "https://en.wikipedia.org/w/api.php",
+            &[("set-cookie", "GeoIP=NL:NH:Amsterdam:52.37:4.89:v4; Path=/")],
+            r#"{"query":{"pages":{"1":{"actions":{"edit":[]}}}}}"#
+        )),
+        Verdict::yes_in("NL")
+    );
+    assert_eq!(
+        wikipedia::parse(&response(
+            200,
+            "https://en.wikipedia.org/w/api.php",
+            &[],
+            r#"{"query":{"pages":{"1":{"actions":{"edit":[{"code":"blocked"}]}}}}}"#
+        )),
+        Verdict::No {
+            restriction: Some(Restriction::EditBlocked)
+        }
     );
 }

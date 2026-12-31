@@ -227,11 +227,13 @@ sudo ./lowendaff-bench --all --socks5-proxy socks5h://127.0.0.1:1080 --download-
 | | `international` | 海外主流国际骨干网、Telegram 数据中心以及 AWS / GCP 云节点 |
 | | `all` | 以上全部目标一起测（共 73 个目标） |
 | `--media-groups` | `global` | 全球通用平台（Netflix、YouTube Premium、Disney+、Prime Video、Spotify、TikTok 等） |
-| | `asia` | 亚洲地区平台（Bilibili 港澳台、巴哈姆特动画疯、Abema、U-NEXT、TVer、Viu 等） |
+| | `asia` | 亚洲地区平台（Bilibili 港澳台、爱奇艺国际版、巴哈姆特动画疯、Abema、U-NEXT、TVer、Viu 等） |
 | | `europe` | 欧洲地区平台（BBC iPlayer、ITVX、Channel 4、Canal+、ZDF、France TV、RAI Play 等） |
 | | `americas` | 美洲地区平台（Hulu、Max、Peacock、Paramount+、Starz、Crave 等） |
-| | `oceania` | 大洋洲地区平台（澳大利亚与新西兰的 Stan、9Now、7plus、ABC iview、TVNZ+ 等） |
-| | `all` | 一次测完五大区域共 68 个平台（默认） |
+| | `oceania` | 大洋洲地区平台（澳大利亚与新西兰的 Stan、Binge、9Now、7plus、ABC iview、TVNZ+ 等） |
+| | `ai` | AI 平台（ChatGPT 网页端/客户端、Claude、Google Gemini、Grok、Meta AI） |
+| | `web` | 搜索与社区风控检测（Google Search 人机验证、Reddit 机房拦截、Wikipedia 匿名编辑封禁） |
+| | `all` | 一次测完 7 大分组共 77 个平台（默认） |
 | `--countries` | 两位国家/地区代码 *（如 `US`、`JP`、`DE`、`SG`、`GB`）* | 只连接对应国家/地区的公共 `iperf3` 测速节点（大小写均可） |
 | | `all` | 连接节点列表里的所有可用公共 `iperf3` 服务器 |
 | `--taier` | `<地区>[:<运营商>[+<运营商>...]]` *（如 `beijing:cu`、`guangdong/shenzhen:ct+cm`、`jiangsu:ct`、`all:cm`）* | 按直辖市、`省份/城市` 或全省粒度自由多选运营商（支持简写 `ct`/`cu`/`cm`/`edu`/`cbn`/`other`/`all`） |
@@ -265,7 +267,7 @@ sudo ./lowendaff-bench --all --socks5-proxy socks5h://127.0.0.1:1080 --download-
 | `network` | `network.trace`<br>去程路由追踪 | 支持原始套接字的机器 | 追踪本机到 YouTube/Netflix 节点、国内三网（163/CN2/9929/CMIN2）及国际骨干网的每一跳路径（独立 `ASN` 与运营商名称六列展示并标注 IX 交换中心），看清线路是直连还是绕路 | [`docs/network.md`](docs/network.md) |
 | `network` | `network.bgp`<br>BGP 上游拓扑图 | 有公网 IP 的机器 | 查询本机 IP 所在网段的 BGP 宣告前缀、RPKI 签名状态与直连上游占比，在终端模式生成 `imageupload.app` 高清 SVG 拓扑图链接（不含本机 IP；Markdown 模式生成 Mermaid 矢量图，JSON 模式内置独立 SVG 源码） | [`docs/network.md`](docs/network.md) |
 | `ip` | `ip.quality`<br>IP 质量与纯净度 | 有公网 IP 的机器 | 汇总 10 家风控与定位数据源结果，展示 RIR 注册局归属、各数据源地理位置对照、机房或家宽用途、欺诈风险高低、历史暴露端口、25 个黑名单命中情况及 25 邮件端口连通性 | [`docs/ip.md`](docs/ip.md) |
-| `ip` | `ip.media`<br>流媒体解锁检测 | 所有联网机器 | 实测全球五大区域共 68 个流媒体与在线平台（Netflix、Disney+、YouTube、B站港澳台、巴哈姆特、Abema 等）能否正常解锁及识别到的所在地区 | [`docs/ip.md`](docs/ip.md) |
+| `ip` | `ip.media`<br>流媒体与 AI 解锁检测 | 所有联网机器 | 实测全球五大洲、AI 平台与网页风控共 7 大分组 77 项服务（Netflix、Disney+、YouTube、TikTok IDC、ChatGPT Web/App、Claude、Gemini、Wikipedia 匿名编辑权限等）能否正常访问及识别地区 | [`docs/ip.md`](docs/ip.md) |
 | `cpu` | `cpu.bench`<br>CPU 综合基准与压测 | 所有服务器 *（按子项适配）* | 统一调度 8 项可选 CPU 子套件（`--cpu-bench`）：默认运行 `sysbench`、`7zip`、`unixbench`、`hpl`、`passmark` 与 `geekbench`，并支持按需开启 `ycruncher` 圆周率竞速与 `prime95` 烤机稳定性压测 | [`docs/cpu.md`](docs/cpu.md) |
 
 ## 实测档案库

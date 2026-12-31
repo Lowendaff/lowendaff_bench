@@ -63,10 +63,20 @@ pub fn probe<'a>(
         .with_max_bytes(MAX_HTML_BYTES)
         .with_header("accept", ACCEPT_HTML);
         match parse::send(ctx, explore_req).await {
-            Ok(res) => parse(&res),
+            Ok(res) => promote_idc(parse(&res)),
             Err(_) => first,
         }
     })
+}
+
+/// Promotes a fallback `/explore` `Yes` verdict (after a datacenter homepage shell) to
+/// [`Verdict::Idc`].
+#[must_use]
+pub fn promote_idc(verdict: Verdict) -> Verdict {
+    match verdict {
+        Verdict::Yes { region } => Verdict::Idc { region },
+        other => other,
+    }
 }
 
 fn needs_explore_fallback(response: &HttpResponse, verdict: &Verdict) -> bool {

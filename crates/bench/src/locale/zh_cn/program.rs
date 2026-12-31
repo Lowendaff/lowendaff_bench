@@ -158,8 +158,8 @@ impl ProgramWords for SimplifiedChinese {
     }
 
     fn help_media_groups(&self) -> String {
-        "ip.media 流媒体区域分组：英文逗号分隔的 global, asia, europe, \
-         americas, oceania 或 all"
+        "ip.media 检测分组：英文逗号分隔的 global, asia, europe, \
+         americas, oceania, ai, web 或 all"
             .to_owned()
     }
 
