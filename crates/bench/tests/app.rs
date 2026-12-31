@@ -1604,6 +1604,7 @@ fn the_list_keeps_each_group_together_in_the_reports_order() {
             "network.iperf3",
             "network.taier",
             "network.cloudflare",
+            "network.nat",
             "network.inetspeed",
             "network.tcping",
             "network.trace",
@@ -1660,6 +1661,7 @@ fn the_list_keeps_each_group_together_in_the_reports_order() {
             "  network.iperf3  Network speed (tools: iperf3 3.22)",
             "  network.taier  China carrier speed",
             "  network.cloudflare  Cloudflare speed",
+            "  network.nat  NAT behavior",
             "  network.inetspeed  Apple CDN speed",
             "  network.tcping  TCP latency",
             "  network.trace  Route tracing (tools: nexttrace 1.7.6)",
@@ -1736,7 +1738,7 @@ fn the_items_that_do_not_apply_here_are_named_as_the_report_names_them() {
     let (applicable, names) = orchestrator::for_host(planned, &vm);
 
     assert_eq!(names, ["Disk health", "Memory NUMA"]);
-    assert_eq!(applicable.len(), 14, "the others run");
+    assert_eq!(applicable.len(), 15, "the others run");
 }
 
 #[test]
@@ -1755,14 +1757,14 @@ fn zero_args_selects_tui_flag_is_gone_and_all_runs_full_cli_suite() {
     assert!(via_flag.all);
     let all = registry::all();
     let planned_flag = app::prepare(&via_flag, &all).unwrap();
-    assert_eq!(planned_flag.len(), 16);
+    assert_eq!(planned_flag.len(), 17);
 
     let planned_short = app::prepare(&cli(&["-a", "--skip", "network.trace"]), &all).unwrap();
-    assert_eq!(planned_short.len(), 15);
+    assert_eq!(planned_short.len(), 16);
 
     let planned_only_all =
         app::prepare(&cli(&["--only", "all", "--skip", "ip.media"]), &all).unwrap();
-    assert_eq!(planned_only_all.len(), 15);
+    assert_eq!(planned_only_all.len(), 16);
 
     let planned_skip_all = app::prepare(&cli(&["--skip", "all"]), &all).unwrap();
     assert!(planned_skip_all.is_empty());
@@ -2183,10 +2185,10 @@ fn cli_lang_flag_preparses_aliases_routes_tui_and_localizes_list_output() {
     let tw_list = render_list(Language::ZhTw);
     let ja_list = render_list(Language::Ja);
 
-    assert!(en_list.contains("16 test items") && en_list.contains("Disk health"));
-    assert!(cn_list.contains("16") && cn_list.contains("\u{786c}\u{76d8}\u{5065}\u{5eb7}"));
-    assert!(tw_list.contains("16") && tw_list.contains("\u{786c}\u{789f}\u{5065}\u{5eb7}"));
-    assert!(ja_list.contains("16") && ja_list.contains("\u{30c7}\u{30a3}\u{30b9}\u{30af}"));
+    assert!(en_list.contains("17 test items") && en_list.contains("Disk health"));
+    assert!(cn_list.contains("17") && cn_list.contains("\u{786c}\u{76d8}\u{5065}\u{5eb7}"));
+    assert!(tw_list.contains("17") && tw_list.contains("\u{786c}\u{789f}\u{5065}\u{5eb7}"));
+    assert!(ja_list.contains("17") && ja_list.contains("\u{30c7}\u{30a3}\u{30b9}\u{30af}"));
 }
 
 #[test]

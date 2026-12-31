@@ -136,6 +136,8 @@ HostProfile {
                 "cubic",
             ),
             qdisc: None,
+            tcp_rmem: None,
+            tcp_wmem: None,
         },
     ),
     hardware: None,

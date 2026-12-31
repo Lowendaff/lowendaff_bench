@@ -176,3 +176,66 @@ fn retains_rare_multi_layer_upstreams_when_primary_tier1_has_over_128_collector_
         "GOOD-AS"
     );
 }
+
+#[test]
+fn asn_neighbours_and_peeringdb_ixps_parse_and_deduplicate_ports() {
+    use plugin_network::bgp::NeighbourCounts;
+    use plugin_network::bgp::PeeringDbProfile;
+
+    let neigh = parse::parse_asn_neighbours(
+        concat!(
+            r#"{"status":"ok","data":{"neighbour_counts":{"#,
+            r#""left":3,"right":12,"unique":45,"uncertain":30}}}"#
+        )
+        .as_bytes(),
+    );
+    assert_eq!(
+        neigh,
+        Some(NeighbourCounts {
+            upstreams: 3,
+            peers: 30,
+            downstreams: 12,
+            total: 45,
+        })
+    );
+
+    let pdb_body = concat!(
+        r#"{"data":[{"asn":64500,"info_type":"Content","fac_count":4,"netixlan_set":["#,
+        r#"{"ix_id":17,"name":"HKIX: Main","speed":100000,"ipaddr4":"198.51.100.1","#,
+        r#""ipaddr6":null,"operational":true},"#,
+        r#"{"ix_id":17,"name":"HKIX: Main","speed":100000,"ipaddr4":"198.51.100.2","#,
+        r#""ipaddr6":"2001:db8:17::1","operational":true},"#,
+        r#"{"ix_id":26,"name":"AMS-IX: AMS-IX Peering LAN","speed":10000,"#,
+        r#""ipaddr4":"198.51.100.9","ipaddr6":"","operational":true},"#,
+        r#"{"ix_id":99,"name":"DownIX: Main","speed":100000,"ipaddr4":"198.51.100.5","#,
+        r#""ipaddr6":null,"operational":false}] }]}"#
+    )
+    .as_bytes();
+    let profile = parse::parse_peeringdb(200, pdb_body);
+    let PeeringDbProfile::Registered {
+        network_type,
+        facilities,
+        ixps,
+    } = profile
+    else {
+        panic!("expected Registered profile, got {profile:?}");
+    };
+    assert_eq!(network_type.as_deref(), Some("Content"));
+    assert_eq!(facilities, Some(4));
+    assert_eq!(ixps.len(), 2);
+    assert_eq!(ixps[0].name, "HKIX");
+    assert_eq!(ixps[0].speed_mbps, 200_000);
+    assert!(ixps[0].ipv4 && ixps[0].ipv6);
+    assert_eq!(ixps[1].name, "AMS-IX");
+    assert_eq!(ixps[1].speed_mbps, 10_000);
+    assert!(ixps[1].ipv4 && !ixps[1].ipv6);
+
+    assert_eq!(
+        parse::parse_peeringdb(404, b"{}"),
+        PeeringDbProfile::NotRegistered
+    );
+    assert_eq!(
+        parse::parse_peeringdb(429, b"{}"),
+        PeeringDbProfile::RateLimited
+    );
+}

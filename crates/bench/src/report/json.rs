@@ -38,6 +38,7 @@ use bench_host::smbios::Slot;
 use bench_host::storage::Disk;
 use bench_host::storage::Filesystem;
 use bench_host::storage::Use;
+use bench_host::system::TcpBuffer;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -255,6 +256,13 @@ fn serialize_measured(measured: &Measured, own: &[IpAddr], show_ip: bool) -> Opt
             }
             val
         }),
+        Measured::NetworkNat(r) => r.output.as_ref().map(|out| {
+            let mut val = to_value(out);
+            if !show_ip {
+                mask_nat_value(&mut val, out);
+            }
+            val
+        }),
         Measured::NetworkInetspeed(r) => r.output.as_ref().map(to_value),
         Measured::NetworkTcping(r) => r.output.as_ref().map(to_value),
         Measured::NetworkTrace(r) => r.output.as_ref().map(|out| {
@@ -344,6 +352,21 @@ fn mask_cloudflare_value(root: &mut Value, out: &plugin_network::cloudflare::Out
     }
 }
 
+fn mask_nat_value(root: &mut Value, out: &plugin_network::nat::Output) {
+    let Some(obj) = root.as_object_mut() else {
+        return;
+    };
+    for (key, maybe_addr) in [
+        ("local_addr", out.local_addr),
+        ("mapped_addr", out.mapped_addr),
+    ] {
+        if let Some(addr) = maybe_addr {
+            let masked = format!("{}:{}", network::mask(IpAddr::V4(*addr.ip())), addr.port());
+            obj.insert(key.to_owned(), Value::String(masked));
+        }
+    }
+}
+
 fn enrich_and_mask_bgp(root: &mut Value, out: &plugin_network::bgp::Output, show_ip: bool) {
     for (key, maybe_rep) in [("ipv4", out.ipv4.as_deref()), ("ipv6", out.ipv6.as_deref())] {
         let Some(rep) = maybe_rep else {
@@ -372,6 +395,11 @@ fn enrich_and_mask_bgp(root: &mut Value, out: &plugin_network::bgp::Output, show
             .map(|graph| Value::String(bgp_graph::render_svg(&graph)))
             .unwrap_or(Value::Null);
         family.insert("svg".to_owned(), svg);
+        if rep.announced
+            && let Ok(tier1_val) = serde_json::to_value(rep.tier1_reachability())
+        {
+            family.insert("tier1".to_owned(), tier1_val);
+        }
     }
 }
 
@@ -590,6 +618,13 @@ struct FilesystemJson {
 }
 
 #[derive(Serialize)]
+struct TcpBufferJson {
+    min_bytes: u64,
+    default_bytes: u64,
+    max_bytes: u64,
+}
+
+#[derive(Serialize)]
 struct OsJson {
     distribution: Option<String>,
     kernel: Option<String>,
@@ -599,6 +634,10 @@ struct OsJson {
     load_from_host: Option<bool>,
     congestion_control: Option<String>,
     qdisc: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tcp_rmem: Option<TcpBufferJson>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tcp_wmem: Option<TcpBufferJson>,
 }
 
 #[derive(Serialize)]
@@ -1009,6 +1048,11 @@ fn build_filesystem(
 }
 
 fn build_os(sys: &SystemFacts) -> OsJson {
+    let map_buf = |buf: TcpBuffer| TcpBufferJson {
+        min_bytes: buf.min,
+        default_bytes: buf.default,
+        max_bytes: buf.max,
+    };
     OsJson {
         distribution: sys.distribution.clone(),
         kernel: sys.kernel.clone(),
@@ -1018,6 +1062,8 @@ fn build_os(sys: &SystemFacts) -> OsJson {
         load_from_host: sys.load.map(|seen| seen.host),
         congestion_control: sys.congestion_control.clone(),
         qdisc: sys.qdisc.clone(),
+        tcp_rmem: sys.tcp_rmem.map(map_buf),
+        tcp_wmem: sys.tcp_wmem.map(map_buf),
     }
 }
 

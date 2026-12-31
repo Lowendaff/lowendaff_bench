@@ -62,12 +62,12 @@ fn shows(text: &str, line: &str) -> bool {
     text.lines().any(|shown| shown == line)
 }
 
-fn measured(bits: u64, tries: u32, rtt: Option<u64>) -> Way {
+fn measured(bits: u64, tries: u32, rtt: Option<u64>, retransmits: Option<u64>) -> Way {
     Way::Measured(Speed {
         bits,
         tries,
         rtt,
-        retransmits: rtt.map(|_| 12),
+        retransmits,
     })
 }
 
@@ -92,22 +92,22 @@ fn output() -> iperf3::Output {
                 "Los Angeles",
                 "US",
                 "Clouvider",
-                measured(1_243_000_000, 1, Some(12_400)),
-                measured(2_030_000_000, 1, None),
+                measured(1_243_000_000, 1, Some(12_400), Some(12)),
+                measured(2_030_000_000, 1, None, Some(5)),
             ),
             tested(
                 "New York",
                 "US",
                 "Leaseweb",
-                measured(912_400_000, 2, Some(67_049)),
-                measured(94_520_000, 1, None),
+                measured(912_400_000, 2, Some(67_049), Some(12)),
+                measured(94_520_000, 1, None, Some(0)),
             ),
             tested(
                 "Ashburn",
                 "US",
                 "Clouvider",
                 Way::Busy,
-                measured(8_731_000, 3, None),
+                measured(8_731_000, 3, None, Some(3)),
             ),
             tested(
                 "Tokyo",
@@ -128,7 +128,7 @@ fn output() -> iperf3::Output {
             "Tokyo",
             "JP",
             "Leaseweb",
-            measured(410_000_000, 1, Some(104_301)),
+            measured(410_000_000, 1, Some(104_301), Some(12)),
             Way::Nothing,
         )],
     }
@@ -161,16 +161,19 @@ fn each_family_has_a_table_with_the_speeds_latency_and_notes() {
     };
     assert_eq!(
         row("Los Angeles"),
-        "Los Angeles, US Clouvider 1.24 Gbit/s 2.03 Gbit/s 12.4 ms"
+        "Los Angeles, US Clouvider 1.24 Gbit/s 2.03 Gbit/s 12 / 5 12.4 ms"
     );
     assert_eq!(
         row("New York"),
-        "New York, US Leaseweb 912 Mbit/s 94.5 Mbit/s 67.0 ms"
+        "New York, US Leaseweb 912 Mbit/s 94.5 Mbit/s 12 / 0 67.0 ms"
     );
-    assert_eq!(row("Ashburn"), "Ashburn, US Clouvider busy 8.73 Mbit/s —");
+    assert_eq!(
+        row("Ashburn"),
+        "Ashburn, US Clouvider busy 8.73 Mbit/s — / 3 —"
+    );
     assert_eq!(
         row("Frankfurt"),
-        "Frankfurt, DE Leaseweb unreachable not tried —"
+        "Frankfurt, DE Leaseweb unreachable not tried — —"
     );
     assert!(
         text.lines().any(|line| line.contains("Tokyo, JP")

@@ -123,6 +123,7 @@ impl LogWords for Japanese {
                 };
                 format!("{label} を測定中（{targets} 拠点、{}）", family(*ipv6))
             }
+            Step::Nat { server } => format!("{server} に対して RFC 5780 STUN NAT 挙動を測定中"),
         };
         format!("{id} {step}")
     }

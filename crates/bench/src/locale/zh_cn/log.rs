@@ -125,6 +125,7 @@ impl LogWords for SimplifiedChinese {
                 };
                 format!("正在探测 {label}（{targets} 个节点，{}）", family(*ipv6))
             }
+            Step::Nat { server } => format!("正在通过 {server} 探测 RFC 5780 STUN NAT 类型"),
         };
         format!("{id} {step}")
     }

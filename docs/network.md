@@ -1,9 +1,9 @@
-# 网络吞吐、中国三网、Cloudflare / Apple CDN 测速、TCP 握手延迟、路由追踪与 BGP 拓扑
-# （`network.iperf3`、`network.taier`、`network.cloudflare`、`network.inetspeed`、`network.tcping`、`network.trace`、`network.bgp`）
+# 网络吞吐、中国三网、Cloudflare / Apple CDN 测速、NAT 类型探测、TCP 握手延迟、路由追踪与 BGP 拓扑
+# （`network.iperf3`、`network.taier`、`network.cloudflare`、`network.nat`、`network.inetspeed`、`network.tcping`、`network.trace`、`network.bgp`）
 
 [返回文档目录](README.md) | [简体中文首页](../README.zh-CN.md)
 
-网络章节包含七项测试：**`network.iperf3`** 测量本机与全球公网节点之间的双向多线程 TCP 吞吐带宽及往返延迟；**`network.taier`** 基于中国信通院“全球网测（泰尔测速）”协议，使用纯 Rust 原生套接字测量中国大陆三网及教育网/广电节点的双向多线程上下行吞吐带宽；**`network.cloudflare`** 使用纯 Rust 原生客户端双栈测量 `speed.cloudflare.com` 稳态上下行吞吐、空载/负载延迟、Waveform Bufferbloat 与 CV 稳定性评级以及 RFC 5389 STUN UDP 丢包与 MOS 语音质量；**`network.inetspeed`** 使用纯 Rust 原生实现双 DoH 边缘节点优选绑定与 Apple CDN（`mensura.cdn-apple.com`）单线程/多线程上下行吞吐测试；**`network.tcping`** 使用纯 Rust 原生无特权 `TcpSocket` 并发探测中国大陆 31 省三网、CN2/9929/CMIN2 精品网与全球 17 大枢纽的双栈 TCP 握手延迟、抖动、P95 与丢包率；**`network.trace`** 执行逐跳 ICMP 与大陆目标 TCP SYN 大包路由追踪，识别去程骨干网线路、运营商 AS、流媒体边缘缓存服务器与互联网交换中心（IX）；**`network.bgp`** 通过全球全表采集点查询本机公网前缀的控制面 BGP `AS_PATH` 传播路径、直连上游占比与 RPKI 路由签名状态，并直接绘制自治域拓扑图。
+网络章节包含八项测试：**`network.iperf3`** 测量本机与全球公网节点之间的双向多线程 TCP 吞吐带宽、往返延迟及双向 TCP 重传计数；**`network.taier`** 基于中国信通院“全球网测（泰尔测速）”协议，使用纯 Rust 原生套接字测量中国大陆三网及教育网/广电节点的双向多线程上下行吞吐带宽；**`network.cloudflare`** 使用纯 Rust 原生客户端双栈测量 `speed.cloudflare.com` 稳态上下行吞吐、空载/负载延迟、Waveform Bufferbloat 与 CV 稳定性评级以及 RFC 5389 STUN UDP 丢包与 MOS 语音质量；**`network.nat`** 使用纯 Rust 原生 UDP 套接字执行完整 RFC 5780 双 IP 双端口 STUN NAT 映射与过滤行为探测；**`network.inetspeed`** 使用纯 Rust 原生实现双 DoH 边缘节点优选绑定与 Apple CDN（`mensura.cdn-apple.com`）单线程/多线程上下行吞吐测试；**`network.tcping`** 使用纯 Rust 原生无特权 `TcpSocket` 并发探测中国大陆 31 省三网、CN2/9929/CMIN2 精品网与全球 17 大枢纽的双栈 TCP 握手延迟、抖动、P95 与丢包率；**`network.trace`** 执行逐跳 ICMP 与大陆目标 TCP SYN 大包路由追踪，识别去程骨干网线路、运营商 AS、流媒体边缘缓存服务器与互联网交换中心（IX）；**`network.bgp`** 通过全球全表采集点与 PeeringDB 查询本机公网前缀的控制面 BGP `AS_PATH` 传播路径、邻居规模、Tier-1 触达、IXP 交换中心名录与 RPKI 路由签名状态，并直接绘制自治域拓扑图。
 
 ---
 
@@ -24,7 +24,7 @@
    - 默认测试列表标记为 `default = true` 的 5 个核心地区（洛杉矶、纽约、弗吉尼亚、东京、法兰克福）；可通过 `--countries JP,DE` 或 `--countries all` 按国家/地区筛选。
 2. **双向双栈测量流程（对齐 YABS）**：
    - 先对所有选中节点跑完 **IPv4**，若本机支持 IPv6 再跑 **IPv6**。
-   - 对每个节点先测 **上传（Upload）**：`iperf3 -4|-6 -c <host> -p <port> -P 8 -t 10 -J`（默认 8 条并发流、持续 10 秒），取服务端实际接收速率（`receiver`）作为上传带宽，并提取上传期间内核 TCP 协议栈记录的最小 RTT（`min_rtt`）作为节点延迟；停顿 1 秒后再加 `-R` 测 **下载（Download）**，取本机接收速率。
+   - 对每个节点先测 **上传（Upload）**：`iperf3 -4|-6 -c <host> -p <port> -P 8 -t 10 -J`（默认 8 条并发流、持续 10 秒），取服务端实际接收速率（`receiver`）作为上传带宽，提取上传期间本机内核 TCP 协议栈记录的最小 RTT（`min_rtt`）作为节点延迟及本机发送端 TCP 重传段数（`retransmits`）；停顿 1 秒后再加 `-R` 测 **下载（Download）**，取本机接收速率及远端发送端返回的下载方向 TCP 重传段数，在终端与 Markdown 表格中以 `重传 (上/下)` 直观呈现线路限速丢包与重传情况。
 3. **随机起始端口与跨端口重试**：
    - 若节点开放了端口段（如 `5201-5210`），插件使用系统随机种子随机选择起始端口以分散并发客户端；遇到服务端正忙（Busy）或瞬时连接失败时，等待 2 秒后换用同节点的下一个端口重试（最多 **3 次**）。若上传全部失败，则直接跳过该节点的下载测试以节省时间。
 4. **最小权限与流量提醒**：
@@ -107,6 +107,28 @@ sudo ./lowendaff-bench --only network.taier --taier-cities Jiangsu,guangdong-she
    - 向 `stun.cloudflare.com:3478` 发送默认 50 个原生 STUN Binding Request 报文（支持延迟到达包按事务 ID 归位、去重与乱序统计，连续 10 包无响应自动判定 UDP 被防火墙拦截并以非致命提示记录），按简化 ITU-T G.107 E-model 计算语音 MOS 分（`1.0..=5.0`）；
    - 基于空载与双向负载中位数延迟增量计算 Waveform 标准 **Bufferbloat 缓冲膨胀等级（`A+` 至 `F`）**，并基于稳态吞吐变异系数（CV%）给出 **吞吐稳定性等级（`A` 至 `F`）**。
    - 默认对 Cloudflare 返回的客户端公网 IP 自动脱敏（传入 `--show-ip` 时显示完整地址）。
+
+---
+
+## 3.5 RFC 5780 STUN NAT 行为探测：`network.nat`
+
+| 属性 | 说明 |
+|---|---|
+| 插件 ID | `network.nat`（所属分组：`network`） |
+| 适用平台 | 全平台（需具备 IPv4 公网连接，无需 `CAP_NET_RAW` 原始套接字权限） |
+| 依赖工具 | **零外部二进制依赖**（100% 纯 Rust 原生无连接 `UdpSocket` RFC 5389 / RFC 5780 实现） |
+| 超时上限 | `30 秒` |
+| 快捷参数 | `--only network.nat`、`--skip network.nat` |
+
+### 测试逻辑
+1. **严格双 IP 双端口 RFC 5780 服务器校验与多节点自动回退**：
+   - 只有同时具备两个不同公网 IPv4 地址和两个不同 UDP 端口的 STUN 服务器才能完成真正的 RFC 5780 映射与过滤判定。插件内置经过实测核验的双 IP RFC 5780 STUN 候选池（`stun.1und1.de:3478`、`stunserver2025.stunprotocol.org:3478`、`stun.gmx.net:3478`、`stun.sipgate.net:3478`）；
+   - 在 Test I 响应中强制校验 `OTHER-ADDRESS`（`0x802c`，兼容旧版 `CHANGED-ADDRESS` `0x0005`）满足 `other_ip != primary_ip`、`other_port != primary_port` 且均为合法公网单播 IPv4（自动剔除仅单 IP 的 Anycast STUN 或返回 `10.0.0.0/8` 私网地址的异常节点，无缝切换至下一台候选服务器）。
+2. **双独立套接字隔离防 conntrack 污染与自发包 NAT 回流（Hairpin）验证**：
+   - **映射行为套接字（`sock_map`）**：绑定单一无连接本地 UDP 端口依次向 `(IP1, P1)`、`(IP2, P1)` 与 `(IP2, P2)` 发送 STUN Binding Request，精确区分直连公网（`Direct`）、端点无关映射（`Endpoint-Independent`）、目标地址相关映射（`Address-Dependent`）与目标地址端口相关映射（`Address-and-Port-Dependent`）以及源端口保持（`Preserved` vs `Changed`）；
+   - **过滤行为套接字（`sock_filter`）**：启用**全新独立本地 UDP 端口**向 `(IP1, P1)` 发送携带 `CHANGE-REQUEST`（`change_ip + change_port` 与 `change_port`）的探测包，避免前序 Mapping Test II/III 主动发往 `IP2` 的出站报文提前在内核或路由器状态防火墙中打开 conntrack 针孔而导致假阳性“全锥形”误判；
+   - **NAT 回流（Hairpin）自探测**：在存在 NAT 地址转换的机器（如 AWS EC2 1:1 NAT、家宽 VPS、NAT 小鸡）上，使用第三个临时本地 UDP 套接字直接向本机外部映射端点 `mapped_addr` 发送携带随机 12 字节事务 ID 的 STUN 报文，由 `sock_map` 监听是否回环到达，从而确定性判定路由器是否支持 NAT Loopback；
+   - **隐私脱敏**：未传入 `--show-ip` 时，本地端点与公网映射端点的 IPv4 地址均默认打码（如 `10.0.*.*:42000`、`203.0.*.*:42000`），同时保留端口号以便核对端口保持特性。
 
 ---
 
@@ -216,7 +238,7 @@ sudo ./lowendaff-bench --only network.trace --no-trace-tcp
 |---|---|
 | 插件 ID | `network.bgp`（所属分组：`network`） |
 | 适用平台 | 全平台（需具备公网 IPv4 或 IPv6 地址） |
-| 数据来源 | RIPE NCC 公开免认证接口 RIPEstat Data API（`bgp-state`、`rpki-validation`、`as-overview`） |
+| 数据来源 | RIPE NCC 公开免认证接口 RIPEstat Data API（`bgp-state`、`rpki-validation`、`as-overview`、`asn-neighbours`）与 PeeringDB 公开接口（`/api/net?asn=<n>&depth=2`） |
 | 超时上限 | `2 分钟` |
 | 快捷参数 | `--no-bgp-upload`（跳过 `text` 模式图床上传） |
 
@@ -224,9 +246,10 @@ sudo ./lowendaff-bench --only network.trace --no-trace-tcp
 1. **全球全表采集点路由聚合（`bgp-state`）**：
    - 针对本机公网 IPv4 与 IPv6 地址直连请求 RIPEstat `bgp-state`，汇总全球数十个 RIPE RIS（`rrc00..rrc26`）全表采集点对端观测到的真实路由表。
    - 若同一地址同时被大段超网与更具体子网覆盖，自动选取**掩码最长（最具体）**的宣告前缀统计其 Origin ASN（支持识别多源宣告 MOAS）、直连上游占比（紧邻 Origin 前一跳的自治域）与全部去重 `AS_PATH`。
-2. **RPKI 路由起源签名校验与 ASN 简称补齐**：
+2. **RPKI 路由起源签名校验、BGP 互联规模量化与 PeeringDB IXP 交换中心名录**：
    - 调用 `rpki-validation` 验证 `(Origin ASN, 宣告前缀)` 是否具备合法的 ROA 签名（区分 `valid`、`invalid`、`not found`）；
-   - 内置 23 个全球 Tier-1 骨干网（如 `3356` Lumen、`1299` Arelion、`174` Cogent、`2914` NTT 等）与常见国内外运营商简称表，并对图中其余未知 ASN 并发查询 `as-overview` 提取机构简称。
+   - 内置 23 个全球 Tier-1 骨干网（如 `3356` Lumen、`1299` Arelion、`174` Cogent、`2914` NTT 等）与常见国内外运营商简称表，自动区分本机前缀对全球 Tier-1 骨干网的 **直连（Direct，1 跳）** 与 **隔跳中转（Transit，>=2 跳）** 触达家数与名单，并对图中其余未知 ASN 并发查询 `as-overview` 提取机构简称；
+   - 按去重后的 Origin ASN 并发查询 RIPEstat `asn-neighbours`（统计全球活跃 BGP **上游 / 对等 Peer / 下游客户** 邻居总数）与 PeeringDB 公开网络档案，自动合并同一互联网交换中心（如 `HKIX`、`TPIX`、`STUIX`、`JPIX`、`AMS-IX`、`DE-CIX`）的多条物理 LAG 端口，输出总接入带宽与双栈（IPv4 / IPv6）开通情况；未在 PeeringDB 注册的小众 ASN（`HTTP 404`）会优雅标记为 `未在 PeeringDB 注册`，绝不报错中断。
 3. **Sugiyama 真实跳数分层、虚拟航道防遮挡与重心居中布局**：
    - **采集侧首跳 Tier-1 截断与非 Tier-1 直连上游补全**：对齐 `peer.as`，优先筛选经过 Tier-1 骨干网的路径并从采集点侧到达的**首个** Tier-1 骨干网起保留完整骨干互联链路；若摘要表中的重要直连上游（占比 `>= 5%` 或精简前缀下的多票上游）无任何 Tier-1 路径覆盖，自动补充其最高票代表路径以免漏画关键上游；
    - **真实 BGP 跳数分列与 Prepend 跨列封顶**：横向列号（`origin, 1, 2, ...`）对应真实 BGP `AS_PATH` 跳数，连续重复的同一 ASN（AS-PATH Prepend）按跳数跨列拉开并以虚线加独立底色胶囊徽章 `×N` 标注（对极端高频如 `> 4` 次 Prepend 做单跳最多跨 `4` 列的宽度封顶，同时保留精确的 `×N` 倍数）；

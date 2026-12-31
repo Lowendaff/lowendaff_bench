@@ -43,6 +43,7 @@ emit_readable() {
 
 for f in /proc/cpuinfo /proc/meminfo /proc/uptime /proc/loadavg /proc/swaps /proc/self/mountinfo \
     /proc/self/cgroup /proc/sys/kernel/osrelease /proc/sys/net/ipv4/tcp_congestion_control \
+    /proc/sys/net/ipv4/tcp_rmem /proc/sys/net/ipv4/tcp_wmem \
     /proc/sys/net/core/default_qdisc /etc/os-release /usr/lib/os-release /etc/lsb-release \
     /etc/redhat-release /etc/centos-release /etc/system-release /etc/debian_version \
     /etc/alpine-release /sys/devices/system/cpu/online /sys/devices/system/cpu/possible \

@@ -41,13 +41,24 @@ fn an_upload_has_the_speed_that_the_server_counted_its_smallest_rtt_and_its_retr
 }
 
 #[test]
-fn a_download_has_the_speed_that_the_host_counted_and_no_rtt() {
+fn a_download_has_the_speed_that_the_host_counted_its_sender_retransmits_and_no_rtt() {
     assert_eq!(
         parse::attempt(&exited(0, "download.json"), true),
         Attempt::Measured {
             bits: 213_527_856_726,
             rtt: None,
-            retransmits: None,
+            retransmits: Some(109),
+        }
+    );
+    let stream_fallback = r#"{"start": {"version": "iperf 3.22"}, "end": {
+        "sum_received": {"bits_per_second": 2000000.0},
+        "streams": [{"sender": {"retransmits": 4}}, {"sender": {"retransmits": 7}}]}}"#;
+    assert_eq!(
+        parse::attempt(&output(Some(0), stream_fallback), true),
+        Attempt::Measured {
+            bits: 2_000_000,
+            rtt: None,
+            retransmits: Some(11),
         }
     );
 }

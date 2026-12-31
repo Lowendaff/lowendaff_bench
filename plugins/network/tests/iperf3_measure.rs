@@ -94,7 +94,7 @@ fn downloaded(tries: u32) -> Way {
         bits: 213_527_856_726,
         tries,
         rtt: None,
-        retransmits: None,
+        retransmits: Some(109),
     })
 }
 

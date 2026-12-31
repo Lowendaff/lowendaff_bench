@@ -1,6 +1,7 @@
 //! Reading what iperf3 printed with `-J`: the speed that the receiving side counted, the
-//! smallest round-trip time and the retransmissions of an upload, iperf3's version, or the error
-//! that iperf3 reported. Its JSON also names the host's own address, which nothing here keeps.
+//! smallest round-trip time of an upload, the TCP retransmissions of an upload or download,
+//! iperf3's version, or the error that iperf3 reported. Its JSON also names the host's own
+//! address, which nothing here keeps.
 
 use bench_tool::job;
 use serde_json::Value;
@@ -15,7 +16,8 @@ pub enum Attempt {
         /// The smallest round-trip time of the sending streams, in microseconds, when the
         /// kernel reported one; the host's streams send in an upload only.
         rtt: Option<u64>,
-        /// The segments that the sending streams sent again, in an upload.
+        /// The TCP segments that the sending side retransmitted (local host on upload, remote
+        /// server on reverse download `-R`).
         retransmits: Option<u64>,
     },
     /// The server was busy with another client's test.
@@ -52,22 +54,18 @@ pub fn attempt(output: &job::Output, download: bool) -> Attempt {
     let Some(bits) = bits else {
         return Attempt::Nothing;
     };
-    let (rtt, retransmits) = if download {
-        (None, None)
+    let rtt = if download {
+        None
     } else {
-        let rtt = json
-            .pointer("/end/streams")
+        json.pointer("/end/streams")
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
             .filter_map(|stream| stream.pointer("/sender/min_rtt").and_then(Value::as_u64))
             .filter(|rtt| *rtt > 0)
-            .min();
-        let retransmits = json
-            .pointer("/end/sum_sent/retransmits")
-            .and_then(Value::as_u64);
-        (rtt, retransmits)
+            .min()
     };
+    let retransmits = extract_retransmits(&json);
     // Rounded to the nearest bit per second, which no speed of a network needs finer.
     let bits = f64_to_u64_sat(bits.round());
     Attempt::Measured {
@@ -75,6 +73,28 @@ pub fn attempt(output: &job::Output, download: bool) -> Attempt {
         rtt,
         retransmits,
     }
+}
+
+fn extract_retransmits(json: &Value) -> Option<u64> {
+    if let Some(sum) = json
+        .pointer("/end/sum_sent/retransmits")
+        .and_then(Value::as_u64)
+    {
+        return Some(sum);
+    }
+    let streams = json.pointer("/end/streams")?.as_array()?;
+    let mut total = 0_u64;
+    let mut found = false;
+    for stream in streams {
+        if let Some(retrans) = stream
+            .pointer("/sender/retransmits")
+            .and_then(Value::as_u64)
+        {
+            total = total.saturating_add(retrans);
+            found = true;
+        }
+    }
+    found.then_some(total)
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]

@@ -449,6 +449,7 @@ mod tests {
                     ipv6_reachable: false,
                     ipv4: Some(Box::new(v4)),
                     ipv6: None,
+                    asn_profiles: BTreeMap::new(),
                     notes: Vec::new(),
                     upload_notes: Vec::new(),
                 }),

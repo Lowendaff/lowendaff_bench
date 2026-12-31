@@ -1133,3 +1133,29 @@ fn an_arm_cpu_unknown_to_the_table_shows_its_codes() {
     );
     assert_eq!(model(None), ["unavailable"]);
 }
+
+#[test]
+fn tcp_buffers_format_rmem_and_wmem_bounds() {
+    let host = HostProfile {
+        system: Read::Done(SystemFacts {
+            congestion_control: Some("bbr".to_owned()),
+            qdisc: Some("fq".to_owned()),
+            tcp_rmem: Some(system::TcpBuffer {
+                min: 4096,
+                default: 87_380,
+                max: 67_108_864,
+            }),
+            tcp_wmem: Some(system::TcpBuffer {
+                min: 512,
+                default: 16_384,
+                max: 4_194_304,
+            }),
+            ..SystemFacts::default()
+        }),
+        ..HostProfile::default()
+    };
+    assert_eq!(
+        field(&render(&host, false), "TCP buffers"),
+        ["rmem 4 KiB / 85.33 KiB / 64 MiB, wmem 512 B / 16 KiB / 4 MiB"]
+    );
+}

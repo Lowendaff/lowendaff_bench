@@ -343,6 +343,9 @@ fn plugin(out: &mut Out, run: &Run<Measured>, indent: &str, page: &Page) {
         Some(Measured::NetworkCloudflare(report)) => {
             network::cloudflare(out, report, indent, page.show_ip);
         }
+        Some(Measured::NetworkNat(report)) => {
+            network::nat(out, report, indent, page.show_ip);
+        }
         Some(Measured::NetworkInetspeed(report)) => network::inetspeed(out, report, indent),
         Some(Measured::NetworkTcping(report)) => network::tcping(out, report, indent),
         Some(Measured::NetworkTrace(report)) => {
@@ -398,6 +401,13 @@ pub(super) fn collect_own_addresses(host: &HostProfile, runs: &[Run<Measured>]) 
                     if let Some(ip) = out.ipv6.as_ref().and_then(|f| f.client_ip) {
                         push(ip);
                     }
+                }
+            }
+            Some(Measured::NetworkNat(r)) => {
+                if let Some(out) = &r.output
+                    && let Some(mapped) = out.mapped_addr
+                {
+                    push(IpAddr::V4(*mapped.ip()));
                 }
             }
             Some(Measured::NetworkBgp(r)) => {

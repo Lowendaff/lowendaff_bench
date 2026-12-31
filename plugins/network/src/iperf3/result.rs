@@ -112,7 +112,8 @@ pub struct Speed {
     /// For an upload, the smallest round-trip time of its streams, in microseconds, when the
     /// kernel reported one.
     pub rtt: Option<u64>,
-    /// For an upload, the segments that its streams sent again.
+    /// The TCP segments that the sending streams retransmitted (local host on upload, remote
+    /// server on download).
     pub retransmits: Option<u64>,
 }
 

@@ -34,6 +34,16 @@ BGP_STATE = (
 )
 RPKI = b'{"status":"ok","data":{"status":"valid"}}'
 OVERVIEW = b'{"status":"ok","data":{"holder":"SMOKE-AS - Smoke Network"}}'
+NEIGHBOURS = (
+    b'{"status":"ok","data":{"neighbour_counts":'
+    b'{"left":2,"right":4,"unique":18,"uncertain":12}}}'
+)
+PEERINGDB = (
+    b'{"data":[{"asn":64500,"info_type":"NSP","fac_count":3,"netixlan_set":['
+    b'{"ix_id":1,"name":"HKIX: Main","speed":10000,'
+    b'"ipaddr4":"198.51.100.10","ipaddr6":"2001:db8:1::1","operational":true}'
+    b']}]}'
+)
 UPLOAD = b'{"success":true,"imageKey":"smoke0123456789abcdef"}'
 
 
@@ -46,6 +56,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             body = RPKI
         elif path.endswith("/as-overview/data.json"):
             body = OVERVIEW
+        elif path.endswith("/asn-neighbours/data.json"):
+            body = NEIGHBOURS
+        elif path.endswith("/net"):
+            body = PEERINGDB
         else:
             body = b'{"status":"ok","data":{}}'
         self.send_response(200)
@@ -96,7 +110,7 @@ done
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
 jq --arg base "http://127.0.0.1:$port" \
-    '. + {"network.bgp": {base_url: $base, upload_url: ($base + "/api/upload")}}' \
+    '. + {"network.bgp": {base_url: $base, peeringdb_url: $base, upload_url: ($base + "/api/upload")}}' \
     "$overrides" > "$tmp"
 mv "$tmp" "$overrides"
 echo "smoke-bgp: BGP server listens on 127.0.0.1:$port; $overrides updated"

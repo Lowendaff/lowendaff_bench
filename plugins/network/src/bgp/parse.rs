@@ -11,13 +11,19 @@ use serde_json::Value;
 
 use super::asns;
 use super::result::BgpPath;
+use super::result::IxpPresence;
+use super::result::NeighbourCounts;
 use super::result::OriginSummary;
+use super::result::PeeringDbProfile;
 use super::result::QueryError;
 use super::result::RpkiStatus;
 use super::result::UpstreamShare;
 
 /// Maximum number of distinct `AS_PATH` entries retained per prefix.
 pub const MAX_PATHS: usize = 128;
+
+/// Maximum number of deduplicated IXP memberships retained per ASN from PeeringDB.
+pub const MAX_IXPS: usize = 256;
 
 /// Parsed BGP routing state for one prefix before RPKI and ASN-name enrichment.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -358,4 +364,225 @@ pub fn parse_as_overview(body: &[u8]) -> Option<String> {
     let holder = env.data?.holder?;
     let cleaned = asns::clean_holder(&holder);
     (!cleaned.is_empty()).then_some(cleaned)
+}
+
+#[derive(Deserialize)]
+struct AsnNeighboursEnvelope {
+    status: Option<String>,
+    data: Option<AsnNeighboursData>,
+}
+
+#[derive(Deserialize)]
+struct AsnNeighboursData {
+    neighbour_counts: Option<RawNeighbourCounts>,
+    #[serde(default)]
+    neighbours: Vec<RawNeighbour>,
+}
+
+#[derive(Deserialize)]
+struct RawNeighbourCounts {
+    left: Option<u32>,
+    right: Option<u32>,
+    unique: Option<u32>,
+    uncertain: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct RawNeighbour {
+    asn: Option<u32>,
+    #[serde(rename = "type")]
+    kind: Option<String>,
+}
+
+/// Parses a RIPEstat `asn-neighbours` JSON payload into [`NeighbourCounts`].
+#[must_use]
+pub fn parse_asn_neighbours(body: &[u8]) -> Option<NeighbourCounts> {
+    let env: AsnNeighboursEnvelope = serde_json::from_slice(body).ok()?;
+    if env.status.as_deref().is_some_and(|s| s != "ok") {
+        return None;
+    }
+    let data = env.data?;
+    if let Some(counts) = data.neighbour_counts {
+        let upstreams = counts.left.unwrap_or(0);
+        let downstreams = counts.right.unwrap_or(0);
+        let peers = counts.uncertain.unwrap_or(0);
+        let sum = upstreams.saturating_add(downstreams).saturating_add(peers);
+        let total = counts.unique.unwrap_or(sum);
+        return Some(NeighbourCounts {
+            upstreams,
+            peers,
+            downstreams,
+            total,
+        });
+    }
+    if data.neighbours.is_empty() {
+        return None;
+    }
+    let mut upstreams = 0_u32;
+    let mut downstreams = 0_u32;
+    let mut peers = 0_u32;
+    let mut unique = BTreeSet::new();
+    for item in data.neighbours {
+        let Some(asn) = item.asn.filter(|&n| n > 0) else {
+            continue;
+        };
+        unique.insert(asn);
+        match item.kind.as_deref() {
+            Some("left") => upstreams = upstreams.saturating_add(1),
+            Some("right") => downstreams = downstreams.saturating_add(1),
+            _ => peers = peers.saturating_add(1),
+        }
+    }
+    let total = u32::try_from(unique.len()).unwrap_or(u32::MAX);
+    Some(NeighbourCounts {
+        upstreams,
+        peers,
+        downstreams,
+        total,
+    })
+}
+
+#[derive(Deserialize)]
+struct PeeringDbEnvelope {
+    #[serde(default)]
+    data: Vec<PeeringDbNet>,
+}
+
+#[derive(Deserialize)]
+struct PeeringDbNet {
+    info_type: Option<String>,
+    fac_count: Option<u32>,
+    #[serde(default)]
+    netixlan_set: Vec<PeeringDbNetIxlan>,
+}
+
+#[derive(Deserialize)]
+struct PeeringDbNetIxlan {
+    ix_id: Option<u64>,
+    name: Option<String>,
+    speed: Option<u64>,
+    ipaddr4: Option<String>,
+    ipaddr6: Option<String>,
+    operational: Option<bool>,
+}
+
+/// Parses a PeeringDB `/api/net?asn=<n>&depth=2` response (`status` + `body`) into a
+/// [`PeeringDbProfile`], deduplicating multiple ports on the same IXP and summing operational port
+/// capacity.
+#[must_use]
+pub fn parse_peeringdb(status: u16, body: &[u8]) -> PeeringDbProfile {
+    match status {
+        404 => return PeeringDbProfile::NotRegistered,
+        429 => return PeeringDbProfile::RateLimited,
+        200 => {}
+        _ => return PeeringDbProfile::Unavailable,
+    }
+    let Ok(env) = serde_json::from_slice::<PeeringDbEnvelope>(body) else {
+        return PeeringDbProfile::Unavailable;
+    };
+    let Some(net) = env.data.into_iter().next() else {
+        return PeeringDbProfile::NotRegistered;
+    };
+    let network_type = net
+        .info_type
+        .as_deref()
+        .map(sanitize_label)
+        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("Not Disclosed"));
+    let facilities = net.fac_count;
+
+    // Group attachments by `ix_id` when positive, or by normalized IXP name otherwise.
+    let mut by_ix: BTreeMap<(u64, String), IxpPresence> = BTreeMap::new();
+    for lan in net.netixlan_set {
+        if lan.operational == Some(false) {
+            continue;
+        }
+        let Some(raw_name) = lan.name.as_deref() else {
+            continue;
+        };
+        let clean_name = normalize_ixp_name(raw_name);
+        if clean_name.is_empty() {
+            continue;
+        }
+        let key = match lan.ix_id.filter(|&id| id > 0) {
+            Some(id) => (id, String::new()),
+            None => (0, clean_name.to_ascii_lowercase()),
+        };
+        let has_v4 = lan.ipaddr4.as_deref().is_some_and(|s| !s.trim().is_empty());
+        let has_v6 = lan.ipaddr6.as_deref().is_some_and(|s| !s.trim().is_empty());
+        let speed = lan.speed.unwrap_or(0);
+        let entry = by_ix.entry(key).or_insert_with(|| IxpPresence {
+            name: clean_name,
+            speed_mbps: 0,
+            ipv4: false,
+            ipv6: false,
+        });
+        entry.speed_mbps = entry.speed_mbps.saturating_add(speed);
+        entry.ipv4 |= has_v4;
+        entry.ipv6 |= has_v6;
+    }
+
+    let mut ixps: Vec<IxpPresence> = by_ix.into_values().collect();
+    ixps.sort_by(|a, b| {
+        b.speed_mbps
+            .cmp(&a.speed_mbps)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    ixps.truncate(MAX_IXPS);
+
+    PeeringDbProfile::Registered {
+        network_type,
+        facilities,
+        ixps,
+    }
+}
+
+fn normalize_ixp_name(raw: &str) -> String {
+    let clean = sanitize_label(raw);
+    if let Some((ix_part, lan_part)) = clean.split_once(':') {
+        let ix = ix_part.trim();
+        let lan = lan_part.trim();
+        if !ix.is_empty()
+            && (lan.is_empty()
+                || lan.eq_ignore_ascii_case("main")
+                || lan.eq_ignore_ascii_case("peering")
+                || lan.eq_ignore_ascii_case("peering lan")
+                || lan
+                    .to_ascii_lowercase()
+                    .starts_with(&ix.to_ascii_lowercase()))
+        {
+            return ix.to_owned();
+        }
+    }
+    clean
+}
+
+fn sanitize_label(raw: &str) -> String {
+    let mut words = Vec::new();
+    let mut buf = String::new();
+    for ch in raw.chars() {
+        if ch.is_control()
+            || matches!(
+                ch,
+                '\u{061c}'
+                    | '\u{200e}'
+                    | '\u{200f}'
+                    | '\u{202a}'..='\u{202e}'
+                    | '\u{2066}'..='\u{2069}'
+            )
+        {
+            continue;
+        }
+        if ch.is_whitespace() {
+            if !buf.is_empty() {
+                words.push(std::mem::take(&mut buf));
+            }
+        } else {
+            buf.push(ch);
+        }
+    }
+    if !buf.is_empty() {
+        words.push(buf);
+    }
+    let joined = words.join(" ");
+    joined.chars().take(80).collect()
 }

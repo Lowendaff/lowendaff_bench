@@ -72,6 +72,7 @@ impl HostWords for English {
             HostLabel::Uptime => "Uptime",
             HostLabel::Load => "Load",
             HostLabel::Tcp => "TCP congestion",
+            HostLabel::TcpBuffers => "TCP buffers",
         }
     }
 
@@ -523,6 +524,15 @@ impl HostWords for English {
         match qdisc {
             Some(qdisc) => format!("{algorithm} (queue {qdisc})"),
             None => algorithm.to_owned(),
+        }
+    }
+
+    fn tcp_buffers(&self, rmem: Option<&str>, wmem: Option<&str>) -> String {
+        match (rmem, wmem) {
+            (Some(r), Some(w)) => format!("rmem {r}, wmem {w}"),
+            (Some(r), None) => format!("rmem {r}"),
+            (None, Some(w)) => format!("wmem {w}"),
+            (None, None) => String::new(),
         }
     }
 

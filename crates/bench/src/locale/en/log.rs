@@ -119,6 +119,7 @@ impl LogWords for English {
                 };
                 format!("probing {label} ({targets} targets) over {}", family(*ipv6))
             }
+            Step::Nat { server } => format!("probing RFC 5780 STUN against {server}"),
         };
         format!("{id} {step}")
     }

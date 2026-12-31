@@ -43,6 +43,9 @@ pub fn all() -> Vec<Entry> {
         // Cloudflare speed: native multi-worker HTTPS throughput, idle/loaded latency, bufferbloat
         // and stability grades, and STUN UDP packet-loss probing against speed.cloudflare.com.
         entry::<plugin_network::cloudflare::Cloudflare>(Measured::NetworkCloudflare),
+        // NAT behavior: pure-Rust UDP RFC 5780 STUN mapping, filtering, port-preservation, and
+        // hairpin discovery across verified dual-IP STUN servers.
+        entry::<plugin_network::nat::Nat>(Measured::NetworkNat),
         // Apple CDN speed: native Dual DoH endpoint discovery, IP-pinned RTT, and 1T/NT transfer
         // rounds against mensura.cdn-apple.com.
         entry::<plugin_network::inetspeed::Inetspeed>(Measured::NetworkInetspeed),
@@ -274,6 +277,7 @@ mod tests {
                 "network.iperf3",
                 "network.taier",
                 "network.cloudflare",
+                "network.nat",
                 "network.inetspeed",
                 "network.tcping",
                 "network.trace",

@@ -28,6 +28,8 @@ use crate::locale::MediaCell;
 use crate::locale::MediaChoice;
 use crate::locale::MediaWords;
 use crate::locale::MemoryWords;
+use crate::locale::NatField;
+use crate::locale::NatWords;
 use crate::locale::NetworkWords;
 use crate::locale::NoSwapWhy;
 use crate::locale::Probe;
@@ -812,8 +814,15 @@ impl NetworkWords for English {
         if ipv6 { "IPv6" } else { "IPv4" }
     }
 
-    fn network_headers(&self) -> [&'static str; 5] {
-        ["Location", "Provider", "Upload", "Download", "Latency"]
+    fn network_headers(&self) -> [&'static str; 6] {
+        [
+            "Location",
+            "Provider",
+            "Upload",
+            "Download",
+            "Retransmits",
+            "Latency",
+        ]
     }
 
     fn place(&self, location: &str, country: &str) -> String {
@@ -1433,7 +1442,10 @@ impl BgpWords for English {
             BgpField::OriginAsn => "Origin ASN",
             BgpField::Rpki => "RPKI status",
             BgpField::Visibility => "RIS visibility",
+            BgpField::Neighbours => "BGP neighbours",
             BgpField::Upstreams => "Direct upstreams",
+            BgpField::Tier1 => "Tier-1 backbones",
+            BgpField::Ixps => "IXP exchanges",
         }
     }
 
@@ -1467,8 +1479,72 @@ impl BgpWords for English {
         format!("{peers_text}, {paths_text}")
     }
 
+    fn bgp_neighbours_cell(
+        &self,
+        upstreams: u32,
+        peers: u32,
+        downstreams: u32,
+        total: u32,
+    ) -> String {
+        let up = super::count(upstreams as usize, "upstream", "upstreams");
+        let pr = super::count(peers as usize, "peer", "peers");
+        let dn = super::count(downstreams as usize, "downstream", "downstreams");
+        format!("{up}, {pr}, {dn} ({total} total)")
+    }
+
     fn bgp_direct_peering(&self) -> &'static str {
         "direct collector peering"
+    }
+
+    fn bgp_tier1_cell(
+        &self,
+        direct_count: usize,
+        direct_names: &str,
+        transit_count: usize,
+        transit_names: &str,
+    ) -> String {
+        if direct_count == 0 && transit_count == 0 {
+            return "none observed".to_owned();
+        }
+        let mut parts = Vec::new();
+        if direct_count > 0 {
+            parts.push(format!("{direct_count} direct ({direct_names})"));
+        }
+        if transit_count > 0 {
+            parts.push(format!("{transit_count} transit ({transit_names})"));
+        }
+        parts.join("; ")
+    }
+
+    fn bgp_ixp_summary_cell(&self, count: usize, total_speed: Option<&str>) -> String {
+        let ex = super::count(count, "exchange", "exchanges");
+        match total_speed {
+            Some(speed) => format!("{ex} ({speed} total)"),
+            None => ex,
+        }
+    }
+
+    fn bgp_peeringdb_status_cell(&self, code: &str) -> &'static str {
+        match code {
+            "not_registered" => "not registered in PeeringDB",
+            "rate_limited" => "PeeringDB rate limited",
+            _ => "—",
+        }
+    }
+
+    fn bgp_ixps_title(&self, asn: u32, name: Option<&str>) -> String {
+        match name.filter(|s| !s.is_empty()) {
+            Some(label) => format!("IXP memberships: AS{asn} ({label})"),
+            None => format!("IXP memberships: AS{asn}"),
+        }
+    }
+
+    fn bgp_ixps_headers(&self) -> [&'static str; 3] {
+        ["Exchange", "Port speed", "Stacks"]
+    }
+
+    fn bgp_ixps_truncated(&self, shown: usize, total: usize) -> String {
+        format!("showing top {shown} of {total} exchanges by port speed")
     }
 
     fn bgp_topology_title(&self, ipv6: bool) -> &'static str {
@@ -2111,6 +2187,99 @@ impl TcpingWords for English {
 
     fn tcping_all_unreachable(&self) -> String {
         "every TCP latency target timed out or was unreachable".to_owned()
+    }
+}
+
+impl NatWords for English {
+    fn nat_method(&self, timeout_ms: u16, retries: u8, custom_endpoints: bool) -> String {
+        let tries = super::count(usize::from(retries), "try", "tries");
+        let mut line = format!("RFC 5780 STUN UDP discovery ({timeout_ms} ms timeout, {tries})");
+        if custom_endpoints {
+            line.push_str("; custom STUN server");
+        }
+        line
+    }
+
+    fn nat_field(&self, field: NatField) -> &'static str {
+        match field {
+            NatField::Type => "NAT type",
+            NatField::Mapping => "Mapping behavior",
+            NatField::Filtering => "Filtering behavior",
+            NatField::PortPreservation => "Port preservation",
+            NatField::Hairpin => "Hairpinning",
+            NatField::LocalEndpoint => "Local endpoint",
+            NatField::MappedEndpoint => "Mapped endpoint",
+            NatField::Server => "STUN server",
+        }
+    }
+
+    fn nat_type_label(&self, code: &str) -> &'static str {
+        match code {
+            "open_internet" => "Open Internet (No NAT)",
+            "symmetric_udp_firewall" => "Symmetric UDP Firewall (No NAT)",
+            "full_cone" => "Full Cone NAT (NAT 1)",
+            "restricted_cone" => "Address-Restricted Cone NAT (NAT 2)",
+            "port_restricted_cone" => "Port-Restricted Cone NAT (NAT 3)",
+            "symmetric" => "Symmetric NAT (NAT 4)",
+            "udp_blocked" => "UDP Blocked",
+            _ => "Unknown",
+        }
+    }
+
+    fn nat_mapping_label(&self, code: &str) -> &'static str {
+        match code {
+            "direct" => "Direct (no NAT translation)",
+            "endpoint_independent" => "Endpoint-Independent",
+            "address_dependent" => "Address-Dependent",
+            "address_and_port_dependent" => "Address-and-Port-Dependent",
+            _ => "Unknown",
+        }
+    }
+
+    fn nat_filtering_label(&self, code: &str) -> &'static str {
+        match code {
+            "endpoint_independent" => "Endpoint-Independent",
+            "address_dependent" => "Address-Dependent",
+            "address_and_port_dependent" => "Address-and-Port-Dependent",
+            _ => "Unknown",
+        }
+    }
+
+    fn nat_port_label(&self, code: &str) -> &'static str {
+        match code {
+            "direct" => "Direct (no NAT)",
+            "preserved" => "Preserved",
+            "changed" => "Changed",
+            _ => "Unknown",
+        }
+    }
+
+    fn nat_hairpin_label(&self, code: &str) -> &'static str {
+        match code {
+            "supported" => "Supported",
+            "unsupported" => "Not supported",
+            _ => "Not applicable (direct IP)",
+        }
+    }
+
+    fn nat_server_value(&self, server: &str, rtt: Option<&str>) -> String {
+        match rtt {
+            Some(rtt) => format!("{server} ({rtt})"),
+            None => server.to_owned(),
+        }
+    }
+
+    fn nat_invalid_endpoint(&self, raw: &str) -> String {
+        format!("invalid STUN server endpoint `{raw}`")
+    }
+
+    fn nat_no_ipv4(&self) -> String {
+        "needs an IPv4 connection".to_owned()
+    }
+
+    fn nat_no_rfc5780_server(&self) -> String {
+        "configured STUN servers did not advertise a dual-IP, dual-port RFC 5780 OTHER-ADDRESS"
+            .to_owned()
     }
 }
 

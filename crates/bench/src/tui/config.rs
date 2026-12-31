@@ -1,4 +1,4 @@
-//! User-editable TUI configuration for all 15 benchmark plugins and global run/report options.
+//! User-editable TUI configuration for all 17 benchmark plugins and global run/report options.
 
 use std::collections::BTreeMap;
 use std::net::IpAddr;

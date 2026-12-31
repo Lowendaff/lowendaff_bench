@@ -28,6 +28,8 @@ use crate::locale::MediaCell;
 use crate::locale::MediaChoice;
 use crate::locale::MediaWords;
 use crate::locale::MemoryWords;
+use crate::locale::NatField;
+use crate::locale::NatWords;
 use crate::locale::NetworkWords;
 use crate::locale::NoSwapWhy;
 use crate::locale::Probe;
@@ -786,8 +788,15 @@ impl NetworkWords for Japanese {
         if ipv6 { "IPv6" } else { "IPv4" }
     }
 
-    fn network_headers(&self) -> [&'static str; 5] {
-        ["拠点", "事業者", "上り速度", "下り速度", "遅延"]
+    fn network_headers(&self) -> [&'static str; 6] {
+        [
+            "拠点",
+            "事業者",
+            "上り速度",
+            "下り速度",
+            "再送 (上/下)",
+            "遅延",
+        ]
     }
 
     fn place(&self, location: &str, country: &str) -> String {
@@ -1392,7 +1401,10 @@ impl BgpWords for Japanese {
             BgpField::OriginAsn => "オリジン ASN",
             BgpField::Rpki => "RPKI 状態",
             BgpField::Visibility => "RIS 観測状況",
+            BgpField::Neighbours => "BGP ネイバー数",
             BgpField::Upstreams => "直接の上流 AS",
+            BgpField::Tier1 => "Tier-1 到達性",
+            BgpField::Ixps => "IXP 接続拠点",
         }
     }
 
@@ -1424,8 +1436,68 @@ impl BgpWords for Japanese {
         format!("{peers} ピア観測、{distinct_paths} 種類の経路")
     }
 
+    fn bgp_neighbours_cell(
+        &self,
+        upstreams: u32,
+        peers: u32,
+        downstreams: u32,
+        total: u32,
+    ) -> String {
+        format!("上流 {upstreams} / ピア {peers} / 下流 {downstreams}（計 {total}）")
+    }
+
     fn bgp_direct_peering(&self) -> &'static str {
         "コレクタ直接ピアリング"
+    }
+
+    fn bgp_tier1_cell(
+        &self,
+        direct_count: usize,
+        direct_names: &str,
+        transit_count: usize,
+        transit_names: &str,
+    ) -> String {
+        if direct_count == 0 && transit_count == 0 {
+            return "観測なし".to_owned();
+        }
+        let mut parts = Vec::new();
+        if direct_count > 0 {
+            parts.push(format!("直接 {direct_count} 社 ({direct_names})"));
+        }
+        if transit_count > 0 {
+            parts.push(format!("中継 {transit_count} 社 ({transit_names})"));
+        }
+        parts.join("；")
+    }
+
+    fn bgp_ixp_summary_cell(&self, count: usize, total_speed: Option<&str>) -> String {
+        match total_speed {
+            Some(speed) => format!("{count} 拠点（合計帯域 {speed}）"),
+            None => format!("{count} 拠点"),
+        }
+    }
+
+    fn bgp_peeringdb_status_cell(&self, code: &str) -> &'static str {
+        match code {
+            "not_registered" => "PeeringDB 未登録",
+            "rate_limited" => "PeeringDB レート制限",
+            _ => "—",
+        }
+    }
+
+    fn bgp_ixps_title(&self, asn: u32, name: Option<&str>) -> String {
+        match name.filter(|s| !s.is_empty()) {
+            Some(label) => format!("IXP 接続一覧：AS{asn} ({label})"),
+            None => format!("IXP 接続一覧：AS{asn}"),
+        }
+    }
+
+    fn bgp_ixps_headers(&self) -> [&'static str; 3] {
+        ["IXP 名", "ポート帯域", "スタック"]
+    }
+
+    fn bgp_ixps_truncated(&self, shown: usize, total: usize) -> String {
+        format!("帯域上位 {shown} 拠点のみ表示（全 {total} 拠点）")
     }
 
     fn bgp_topology_title(&self, ipv6: bool) -> &'static str {
@@ -2050,6 +2122,102 @@ impl TcpingWords for Japanese {
 
     fn tcping_all_unreachable(&self) -> String {
         "全ての TCP レイテンシ測定拠点がタイムアウトまたは到達不能でした".to_owned()
+    }
+}
+
+impl NatWords for Japanese {
+    fn nat_method(&self, timeout_ms: u16, retries: u8, custom_endpoints: bool) -> String {
+        let mut line = format!(
+            "RFC 5780 STUN UDP 挙動判定（タイムアウト {timeout_ms} ms、試行 {retries} 回）"
+        );
+        if custom_endpoints {
+            line.push_str("；カスタム STUN サーバー");
+        }
+        line
+    }
+
+    fn nat_field(&self, field: NatField) -> &'static str {
+        match field {
+            NatField::Type => "NAT 種別",
+            NatField::Mapping => "マッピング挙動",
+            NatField::Filtering => "フィルタリング挙動",
+            NatField::PortPreservation => "送信元ポート維持",
+            NatField::Hairpin => "NAT ヘアピン",
+            NatField::LocalEndpoint => "ローカル端点",
+            NatField::MappedEndpoint => "外部マッピング端点",
+            NatField::Server => "STUN サーバー",
+        }
+    }
+
+    fn nat_type_label(&self, code: &str) -> &'static str {
+        match code {
+            "open_internet" => "グローバル直結 (Open Internet / NAT なし)",
+            "symmetric_udp_firewall" => "グローバル直結 + ステートフル FW (Symmetric UDP Firewall)",
+            "full_cone" => "フルコーン NAT (Full Cone / NAT 1)",
+            "restricted_cone" => "アドレス制限コーン NAT (Restricted Cone / NAT 2)",
+            "port_restricted_cone" => "ポート制限コーン NAT (Port-Restricted Cone / NAT 3)",
+            "symmetric" => "シンメトリック NAT (Symmetric / NAT 4)",
+            "udp_blocked" => "UDP 遮断 (UDP Blocked)",
+            _ => "不明",
+        }
+    }
+
+    fn nat_mapping_label(&self, code: &str) -> &'static str {
+        match code {
+            "direct" => "直接通信 (NAT 変換なし)",
+            "endpoint_independent" => "エンドポイント非依存 (Endpoint-Independent)",
+            "address_dependent" => "宛先アドレス依存 (Address-Dependent)",
+            "address_and_port_dependent" => "宛先アドレス・ポート依存 (Address-and-Port-Dependent)",
+            _ => "不明",
+        }
+    }
+
+    fn nat_filtering_label(&self, code: &str) -> &'static str {
+        match code {
+            "endpoint_independent" => "エンドポイント非依存 (Endpoint-Independent)",
+            "address_dependent" => "送信元アドレス依存 (Address-Dependent)",
+            "address_and_port_dependent" => {
+                "送信元アドレス・ポート依存 (Address-and-Port-Dependent)"
+            }
+            _ => "不明",
+        }
+    }
+
+    fn nat_port_label(&self, code: &str) -> &'static str {
+        match code {
+            "direct" => "直接通信 (変換なし)",
+            "preserved" => "ポート維持 (Preserved)",
+            "changed" => "ポート変換 (Changed)",
+            _ => "不明",
+        }
+    }
+
+    fn nat_hairpin_label(&self, code: &str) -> &'static str {
+        match code {
+            "supported" => "対応",
+            "unsupported" => "非対応",
+            _ => "対象外 (グローバル直結)",
+        }
+    }
+
+    fn nat_server_value(&self, server: &str, rtt: Option<&str>) -> String {
+        match rtt {
+            Some(rtt) => format!("{server}（{rtt}）"),
+            None => server.to_owned(),
+        }
+    }
+
+    fn nat_invalid_endpoint(&self, raw: &str) -> String {
+        format!("無効な STUN サーバー指定 `{raw}`")
+    }
+
+    fn nat_no_ipv4(&self) -> String {
+        "IPv4 接続が必要です".to_owned()
+    }
+
+    fn nat_no_rfc5780_server(&self) -> String {
+        "応答した STUN サーバーがいずれも有効なデュアル IP・ポート RFC 5780 OTHER-ADDRESS を返しませんでした"
+            .to_owned()
     }
 }
 

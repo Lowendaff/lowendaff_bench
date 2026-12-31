@@ -74,6 +74,10 @@ pub(in crate::report) fn stop_reason(run: &Run<Measured>) -> Option<String> {
             .stop
             .as_ref()
             .map(|stop| network::cloudflare_failure(failure(stop))),
+        Some(Measured::NetworkNat(report)) => report
+            .stop
+            .as_ref()
+            .map(|stop| network::nat_failure(failure(stop))),
         Some(Measured::NetworkInetspeed(report)) => report
             .stop
             .as_ref()

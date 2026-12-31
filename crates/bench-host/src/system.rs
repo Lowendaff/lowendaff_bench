@@ -101,6 +101,47 @@ pub fn default_qdisc(root: &Root) -> Option<String> {
     root.read_line("/proc/sys/net/core/default_qdisc")
 }
 
+/// Kernel TCP socket buffer bounds (`min`, `default`, `max`) in bytes, as exposed by
+/// `/proc/sys/net/ipv4/tcp_rmem` and `/proc/sys/net/ipv4/tcp_wmem`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TcpBuffer {
+    /// Minimum buffer size in bytes guaranteed to each TCP socket.
+    pub min: u64,
+    /// Initial default buffer size in bytes for newly opened TCP sockets.
+    pub default: u64,
+    /// Maximum autotuned buffer size in bytes for a TCP socket.
+    pub max: u64,
+}
+
+impl TcpBuffer {
+    /// Parses a whitespace-separated `min default max` sysctl line in bytes.
+    #[must_use]
+    pub fn parse(line: &str) -> Option<Self> {
+        let mut fields = line.split_whitespace();
+        let min = fields.next()?.parse::<u64>().ok()?;
+        let default = fields.next()?.parse::<u64>().ok()?;
+        let max = fields.next()?.parse::<u64>().ok()?;
+        if fields.next().is_some() || max == 0 {
+            return None;
+        }
+        Some(Self { min, default, max })
+    }
+}
+
+/// Kernel TCP receive buffer bounds (`/proc/sys/net/ipv4/tcp_rmem`), in bytes.
+#[must_use]
+pub fn tcp_rmem(root: &Root) -> Option<TcpBuffer> {
+    let line = root.read_line("/proc/sys/net/ipv4/tcp_rmem")?;
+    TcpBuffer::parse(&line)
+}
+
+/// Kernel TCP send buffer bounds (`/proc/sys/net/ipv4/tcp_wmem`), in bytes.
+#[must_use]
+pub fn tcp_wmem(root: &Root) -> Option<TcpBuffer> {
+    let line = root.read_line("/proc/sys/net/ipv4/tcp_wmem")?;
+    TcpBuffer::parse(&line)
+}
+
 /// Aggregate kernel CPU time counters from the `cpu ` line of `/proc/stat`, in `USER_HZ` ticks.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CpuTimes {
@@ -185,6 +226,32 @@ impl CpuTimes {
 #[cfg(test)]
 mod tests {
     use super::CpuTimes;
+    use super::TcpBuffer;
+
+    #[test]
+    fn tcp_buffer_parses_three_byte_bounds_and_rejects_malformed_lines() {
+        assert_eq!(
+            TcpBuffer::parse("4096\t131072\t6291456"),
+            Some(TcpBuffer {
+                min: 4096,
+                default: 131_072,
+                max: 6_291_456,
+            })
+        );
+        // Misconfigured sysctl ordering (`min > default`) is still reported verbatim.
+        assert_eq!(
+            TcpBuffer::parse("262144 131072 6291456\n"),
+            Some(TcpBuffer {
+                min: 262_144,
+                default: 131_072,
+                max: 6_291_456,
+            })
+        );
+        assert_eq!(TcpBuffer::parse("4096 131072"), None);
+        assert_eq!(TcpBuffer::parse("4096 131072 6291456 9999999"), None);
+        assert_eq!(TcpBuffer::parse("0 0 0"), None);
+        assert_eq!(TcpBuffer::parse("4096 -1 6291456"), None);
+    }
 
     #[test]
     fn cpu_times_excludes_guest_columns_and_handles_nohz_jitter() {

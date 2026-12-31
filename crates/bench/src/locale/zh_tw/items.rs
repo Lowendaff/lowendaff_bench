@@ -28,6 +28,8 @@ use crate::locale::MediaCell;
 use crate::locale::MediaChoice;
 use crate::locale::MediaWords;
 use crate::locale::MemoryWords;
+use crate::locale::NatField;
+use crate::locale::NatWords;
 use crate::locale::NetworkWords;
 use crate::locale::NoSwapWhy;
 use crate::locale::Probe;
@@ -782,8 +784,15 @@ impl NetworkWords for TraditionalChinese {
         if ipv6 { "IPv6" } else { "IPv4" }
     }
 
-    fn network_headers(&self) -> [&'static str; 5] {
-        ["節點位置", "服務商", "上傳速度", "下載速度", "延遲"]
+    fn network_headers(&self) -> [&'static str; 6] {
+        [
+            "節點位置",
+            "服務商",
+            "上傳速度",
+            "下載速度",
+            "重傳 (上/下)",
+            "延遲",
+        ]
     }
 
     fn place(&self, location: &str, country: &str) -> String {
@@ -1377,7 +1386,10 @@ impl BgpWords for TraditionalChinese {
             BgpField::OriginAsn => "起源 ASN",
             BgpField::Rpki => "RPKI 狀態",
             BgpField::Visibility => "RIS 可見度",
+            BgpField::Neighbours => "BGP 鄰居規模",
             BgpField::Upstreams => "直連上游",
+            BgpField::Tier1 => "Tier-1 骨幹觸達",
+            BgpField::Ixps => "IXP 交換中心",
         }
     }
 
@@ -1409,8 +1421,68 @@ impl BgpWords for TraditionalChinese {
         format!("{peers} 個收集節點，{distinct_paths} 條獨立路徑")
     }
 
+    fn bgp_neighbours_cell(
+        &self,
+        upstreams: u32,
+        peers: u32,
+        downstreams: u32,
+        total: u32,
+    ) -> String {
+        format!("上游 {upstreams} / 對等 {peers} / 下游 {downstreams}（共 {total}）")
+    }
+
     fn bgp_direct_peering(&self) -> &'static str {
         "與收集器直連對等"
+    }
+
+    fn bgp_tier1_cell(
+        &self,
+        direct_count: usize,
+        direct_names: &str,
+        transit_count: usize,
+        transit_names: &str,
+    ) -> String {
+        if direct_count == 0 && transit_count == 0 {
+            return "未觀測到".to_owned();
+        }
+        let mut parts = Vec::new();
+        if direct_count > 0 {
+            parts.push(format!("直連 {direct_count} 家 ({direct_names})"));
+        }
+        if transit_count > 0 {
+            parts.push(format!("隔跳 {transit_count} 家 ({transit_names})"));
+        }
+        parts.join("；")
+    }
+
+    fn bgp_ixp_summary_cell(&self, count: usize, total_speed: Option<&str>) -> String {
+        match total_speed {
+            Some(speed) => format!("{count} 個交換中心（總頻寬 {speed}）"),
+            None => format!("{count} 個交換中心"),
+        }
+    }
+
+    fn bgp_peeringdb_status_cell(&self, code: &str) -> &'static str {
+        match code {
+            "not_registered" => "未於 PeeringDB 註冊",
+            "rate_limited" => "PeeringDB 介面限流",
+            _ => "—",
+        }
+    }
+
+    fn bgp_ixps_title(&self, asn: u32, name: Option<&str>) -> String {
+        match name.filter(|s| !s.is_empty()) {
+            Some(label) => format!("IXP 網際網路交換中心名錄：AS{asn} ({label})"),
+            None => format!("IXP 網際網路交換中心名錄：AS{asn}"),
+        }
+    }
+
+    fn bgp_ixps_headers(&self) -> [&'static str; 3] {
+        ["交換中心", "接入頻寬", "協定棧"]
+    }
+
+    fn bgp_ixps_truncated(&self, shown: usize, total: usize) -> String {
+        format!("依連接埠頻寬僅顯示前 {shown} 個（共 {total} 個交換中心）")
     }
 
     fn bgp_topology_title(&self, ipv6: bool) -> &'static str {
@@ -2030,6 +2102,98 @@ impl TcpingWords for TraditionalChinese {
 
     fn tcping_all_unreachable(&self) -> String {
         "所有 TCP 握手延遲目標節點均逾時或無法連線".to_owned()
+    }
+}
+
+impl NatWords for TraditionalChinese {
+    fn nat_method(&self, timeout_ms: u16, retries: u8, custom_endpoints: bool) -> String {
+        let mut line =
+            format!("RFC 5780 STUN UDP 行為探測（單次逾時 {timeout_ms} ms，重試 {retries} 次）");
+        if custom_endpoints {
+            line.push_str("；自訂 STUN 節點");
+        }
+        line
+    }
+
+    fn nat_field(&self, field: NatField) -> &'static str {
+        match field {
+            NatField::Type => "NAT 類型",
+            NatField::Mapping => "映射行為 (Mapping)",
+            NatField::Filtering => "過濾行為 (Filtering)",
+            NatField::PortPreservation => "來源連接埠保持",
+            NatField::Hairpin => "NAT 迴流 (Hairpin)",
+            NatField::LocalEndpoint => "本機通訊端",
+            NatField::MappedEndpoint => "公網映射端點",
+            NatField::Server => "探測伺服器",
+        }
+    }
+
+    fn nat_type_label(&self, code: &str) -> &'static str {
+        match code {
+            "open_internet" => "全放行公網直連 (Open Internet / 無 NAT)",
+            "symmetric_udp_firewall" => "公網直連 + 狀態防火牆 (Symmetric UDP Firewall)",
+            "full_cone" => "全錐形 NAT (Full Cone / NAT 1)",
+            "restricted_cone" => "位址受限錐形 NAT (Restricted Cone / NAT 2)",
+            "port_restricted_cone" => "連接埠受限錐形 NAT (Port-Restricted Cone / NAT 3)",
+            "symmetric" => "對稱型 NAT (Symmetric / NAT 4)",
+            "udp_blocked" => "UDP 已阻斷 (UDP Blocked)",
+            _ => "未知",
+        }
+    }
+
+    fn nat_mapping_label(&self, code: &str) -> &'static str {
+        match code {
+            "direct" => "直連公網 (無位址轉換)",
+            "endpoint_independent" => "端點無關映射 (Endpoint-Independent)",
+            "address_dependent" => "目標位址相關映射 (Address-Dependent)",
+            "address_and_port_dependent" => "目標位址與連接埠相關映射 (Address-and-Port-Dependent)",
+            _ => "未知",
+        }
+    }
+
+    fn nat_filtering_label(&self, code: &str) -> &'static str {
+        match code {
+            "endpoint_independent" => "端點無關過濾 (Endpoint-Independent)",
+            "address_dependent" => "來源位址相關過濾 (Address-Dependent)",
+            "address_and_port_dependent" => "來源位址與連接埠嚴格過濾 (Address-and-Port-Dependent)",
+            _ => "未知",
+        }
+    }
+
+    fn nat_port_label(&self, code: &str) -> &'static str {
+        match code {
+            "direct" => "直連公網 (無轉換)",
+            "preserved" => "保持一致 (Preserved)",
+            "changed" => "已重映射 (Changed)",
+            _ => "未知",
+        }
+    }
+
+    fn nat_hairpin_label(&self, code: &str) -> &'static str {
+        match code {
+            "supported" => "支援",
+            "unsupported" => "不支援",
+            _ => "不適用 (公網直連)",
+        }
+    }
+
+    fn nat_server_value(&self, server: &str, rtt: Option<&str>) -> String {
+        match rtt {
+            Some(rtt) => format!("{server}（{rtt}）"),
+            None => server.to_owned(),
+        }
+    }
+
+    fn nat_invalid_endpoint(&self, raw: &str) -> String {
+        format!("無效的 STUN 伺服器位址 `{raw}`")
+    }
+
+    fn nat_no_ipv4(&self) -> String {
+        "需要可用的 IPv4 網路連線".to_owned()
+    }
+
+    fn nat_no_rfc5780_server(&self) -> String {
+        "所測 STUN 伺服器均未回傳有效的雙 IP 雙連接埠 RFC 5780 OTHER-ADDRESS".to_owned()
     }
 }
 

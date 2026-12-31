@@ -71,6 +71,7 @@ impl HostWords for TraditionalChinese {
             HostLabel::Uptime => "執行時間",
             HostLabel::Load => "系統負載",
             HostLabel::Tcp => "TCP 壅塞控制",
+            HostLabel::TcpBuffers => "TCP 緩衝區",
         }
     }
 
@@ -485,6 +486,15 @@ impl HostWords for TraditionalChinese {
         match qdisc {
             Some(qdisc) => format!("{algorithm}（佇列 {qdisc}）"),
             None => algorithm.to_owned(),
+        }
+    }
+
+    fn tcp_buffers(&self, rmem: Option<&str>, wmem: Option<&str>) -> String {
+        match (rmem, wmem) {
+            (Some(r), Some(w)) => format!("rmem {r}，wmem {w}"),
+            (Some(r), None) => format!("rmem {r}"),
+            (None, Some(w)) => format!("wmem {w}"),
+            (None, None) => String::new(),
         }
     }
 

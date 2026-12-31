@@ -24,6 +24,8 @@ use bench_api::InetspeedTarget;
 use bench_api::InetspeedTransfer;
 use bench_api::InetspeedTransferSpec;
 use bench_api::IpFamily;
+use bench_api::NatStunOutcome;
+use bench_api::NatStunSpec;
 use bench_api::NetClient;
 use bench_api::NetError;
 use bench_api::NetFuture;
@@ -41,6 +43,7 @@ use tokio::net::UdpSocket;
 use crate::cloudflare_probe;
 use crate::inetspeed_probe;
 use crate::locale;
+use crate::nat_probe;
 use crate::taier_probe;
 
 /// Default DNS port.
@@ -340,6 +343,14 @@ impl NetClient for NetProbers {
         timeout: Duration,
     ) -> NetFuture<'a, TcpPingOutcome> {
         Box::pin(async move { probe_tcp_ping(addr, allow_local, timeout).await })
+    }
+
+    fn nat_stun<'a>(
+        &'a self,
+        spec: &'a NatStunSpec,
+        cancel: &'a CancellationToken,
+    ) -> NetFuture<'a, NatStunOutcome> {
+        Box::pin(async move { nat_probe::probe(spec, cancel).await })
     }
 }
 

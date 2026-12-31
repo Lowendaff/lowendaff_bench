@@ -63,6 +63,19 @@ impl HttpClient for MockRipeHttp {
                 } else {
                     r#"{"data":{"holder":"EX6-NET - Example IPv6 Host, Inc."}}"#.to_owned()
                 }
+            } else if req.url.contains("/asn-neighbours/") {
+                concat!(
+                    r#"{"status":"ok","data":{"neighbour_counts":{"#,
+                    r#""left":2,"right":1,"unique":9,"uncertain":6}}}"#
+                )
+                .to_owned()
+            } else if req.url.contains("/net?asn=64500") {
+                concat!(
+                    r#"{"data":[{"asn":64500,"info_type":"NSP","fac_count":2,"netixlan_set":["#,
+                    r#"{"ix_id":1,"name":"HKIX: Main","speed":10000,"ipaddr4":"198.51.100.10","#,
+                    r#""ipaddr6":"2001:db8:1::10","operational":true}] }]}"#
+                )
+                .to_owned()
             } else {
                 return Ok(HttpResponse {
                     status: 404,
@@ -137,12 +150,21 @@ async fn measures_dual_stack_bgp_with_ipv6_transport_fallback_and_holder_lookup(
     let ctx = make_ctx(host_with_network(net), Arc::new(MockRipeHttp));
     let plugin = Bgp {
         base_url: Some("http://127.0.0.1:18083".to_owned()),
+        peeringdb_url: Some("http://127.0.0.1:18083".to_owned()),
         ..Bgp::default()
     };
 
     let out = plugin.run(&ctx).await.expect("dual-stack BGP succeeds");
     assert!(out.settings.custom_endpoints);
     assert!(out.settings.upload);
+    let prof_v4 = out.asn_profiles.get(&64500).expect("AS64500 profile");
+    assert_eq!(prof_v4.neighbours.map(|n| n.total), Some(9));
+    assert!(matches!(
+        prof_v4.peeringdb,
+        bgp::PeeringDbProfile::Registered { .. }
+    ));
+    let prof_v6 = out.asn_profiles.get(&64501).expect("AS64501 profile");
+    assert_eq!(prof_v6.peeringdb, bgp::PeeringDbProfile::NotRegistered);
 
     let v4 = out.ipv4.expect("ipv4 report");
     assert!(v4.announced);
@@ -253,6 +275,7 @@ async fn prioritizes_high_numbered_origin_and_top_upstreams_under_lookup_cap() {
     let plugin = Bgp {
         upload: false,
         base_url: Some("http://127.0.0.1:18083".to_owned()),
+        peeringdb_url: Some("http://127.0.0.1:18083".to_owned()),
         upload_url: Some("http://127.0.0.1:18083/api/upload/".to_owned()),
     };
 
@@ -323,9 +346,14 @@ async fn scrubs_public_ips_from_query_errors_and_avoids_premature_empty_publish(
         CancellationToken::new(),
     );
     let ctx = ctx.with_http(Arc::new(LeakErrorHttp));
-    let err = bgp::measure::measure(&ctx, bgp::Settings::default(), Some("http://ripe.example/"))
-        .await
-        .expect_err("both families fail");
+    let err = bgp::measure::measure(
+        &ctx,
+        bgp::Settings::default(),
+        Some("http://ripe.example/"),
+        None,
+    )
+    .await
+    .expect_err("both families fail");
     assert!(
         channels.published.borrow().is_none(),
         "total failure must not leave empty published output"
@@ -366,6 +394,7 @@ async fn scrubs_public_ips_from_query_errors_and_avoids_premature_empty_publish(
         &v6_ctx,
         bgp::Settings::default(),
         Some("http://ripe.example/"),
+        None,
     )
     .await
     .expect_err("IPv6 NotHttps fails");

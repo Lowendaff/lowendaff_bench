@@ -353,8 +353,8 @@ pub trait NetworkWords {
     ) -> String;
     /// The title of a family's table: IPv6's, or else IPv4's.
     fn family_title(&self, ipv6: bool) -> &'static str;
-    /// The table's headers: the place, the provider, the upload, the download and the latency.
-    fn network_headers(&self) -> [&'static str; 5];
+    /// The table's headers: place, provider, upload, download, TCP retransmits and latency.
+    fn network_headers(&self) -> [&'static str; 6];
     /// A server's place: its location, then its country.
     fn place(&self, location: &str, country: &str) -> String;
     /// A cell of a direction without a speed.
@@ -735,8 +735,14 @@ pub enum BgpField {
     Rpki,
     /// Collector peer count and distinct path count.
     Visibility,
+    /// Global BGP neighbor counts (`upstreams / peers / downstreams / total`).
+    Neighbours,
     /// Top direct upstream ASNs immediately before the origin.
     Upstreams,
+    /// Global Tier-1 transit backbone reachability (`direct` vs `transit`).
+    Tier1,
+    /// Internet Exchange Point (IXP) count and aggregate capacity from PeeringDB.
+    Ixps,
 }
 
 /// Typed `network.bgp` query or parser failure passed to [`BgpWords`].
@@ -784,8 +790,34 @@ pub trait BgpWords {
     fn bgp_rpki_cell(&self, code: &str) -> &'static str;
     /// Visibility cell (`180 peers, 14 paths`).
     fn bgp_visibility_cell(&self, peers: u32, distinct_paths: usize) -> String;
+    /// Global BGP neighbor counts cell (`upstreams`, `peers`, `downstreams`, `total`).
+    fn bgp_neighbours_cell(
+        &self,
+        upstreams: u32,
+        peers: u32,
+        downstreams: u32,
+        total: u32,
+    ) -> String;
     /// Direct collector-only peering cell when all paths have length 1.
     fn bgp_direct_peering(&self) -> &'static str;
+    /// Tier-1 backbone reachability cell (`direct` and `transit` formatted carrier lists).
+    fn bgp_tier1_cell(
+        &self,
+        direct_count: usize,
+        direct_names: &str,
+        transit_count: usize,
+        transit_names: &str,
+    ) -> String;
+    /// IXP summary cell in the `[BGP paths]` summary table.
+    fn bgp_ixp_summary_cell(&self, count: usize, total_speed: Option<&str>) -> String;
+    /// PeeringDB non-registered / rate-limited cell (`"not_registered"` or `"rate_limited"`).
+    fn bgp_peeringdb_status_cell(&self, code: &str) -> &'static str;
+    /// Heading above an origin ASN's PeeringDB IXP exchange roster table.
+    fn bgp_ixps_title(&self, asn: u32, name: Option<&str>) -> String;
+    /// Headers of the IXP exchange roster table (`["Exchange", "Port speed", "Stacks"]`).
+    fn bgp_ixps_headers(&self) -> [&'static str; 3];
+    /// Note when an ASN has more IXPs than the compact terminal/Markdown cap.
+    fn bgp_ixps_truncated(&self, shown: usize, total: usize) -> String;
     /// Label/heading for a family's topology (`IPv4 topology` / `IPv6 topology`).
     fn bgp_topology_title(&self, ipv6: bool) -> &'static str;
     /// Heading above a family's top observed paths table (`IPv4 observed paths` /
@@ -1216,4 +1248,55 @@ pub trait TcpingWords {
     fn tcping_no_targets(&self) -> String;
     /// Failure reason when every probed target failed or timed out completely.
     fn tcping_all_unreachable(&self) -> String;
+}
+
+/// Summary row labels in `[NAT behavior]` (`network.nat`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NatField {
+    /// Summary NAT / UDP firewall topology classification.
+    Type,
+    /// RFC 4787 / RFC 5780 UDP mapping behavior.
+    Mapping,
+    /// RFC 4787 / RFC 5780 UDP filtering behavior.
+    Filtering,
+    /// Source UDP port preservation behavior.
+    PortPreservation,
+    /// NAT hairpinning (loopback) capability.
+    Hairpin,
+    /// Bound local outbound IPv4 socket endpoint (`ip:port`, masked unless `--show-ip`).
+    LocalEndpoint,
+    /// Reflexive external mapped IPv4 socket endpoint (`ip:port`, masked unless `--show-ip`).
+    MappedEndpoint,
+    /// Dual-IP STUN server (`host:port`) and Test I round-trip latency.
+    Server,
+}
+
+/// RFC 5780 STUN NAT behavior discovery words (`network.nat`).
+pub trait NatWords {
+    /// Method line at the top of `[NAT behavior]`.
+    fn nat_method(&self, timeout_ms: u16, retries: u8, custom_endpoints: bool) -> String;
+    /// Field label in `[NAT behavior]`.
+    fn nat_field(&self, field: NatField) -> &'static str;
+    /// Localized NAT / firewall classification (`open_internet`, `symmetric_udp_firewall`,
+    /// `full_cone`, `restricted_cone`, `port_restricted_cone`, `symmetric`, `udp_blocked`).
+    fn nat_type_label(&self, code: &str) -> &'static str;
+    /// Localized RFC 5780 mapping behavior (`direct`, `endpoint_independent`,
+    /// `address_dependent`, `address_and_port_dependent`, `unknown`).
+    fn nat_mapping_label(&self, code: &str) -> &'static str;
+    /// Localized RFC 5780 filtering behavior (`endpoint_independent`, `address_dependent`,
+    /// `address_and_port_dependent`, `unknown`).
+    fn nat_filtering_label(&self, code: &str) -> &'static str;
+    /// Localized port preservation behavior (`direct`, `preserved`, `changed`, `unknown`).
+    fn nat_port_label(&self, code: &str) -> &'static str;
+    /// Localized NAT hairpin capability (`not_applicable`, `supported`, `unsupported`).
+    fn nat_hairpin_label(&self, code: &str) -> &'static str;
+    /// Server value (`stun.1und1.de:3478 (18.5 ms)` or `stun.1und1.de:3478`).
+    fn nat_server_value(&self, server: &str, rtt: Option<&str>) -> String;
+    /// Failure reason when a custom STUN server endpoint is malformed or non-routable.
+    fn nat_invalid_endpoint(&self, raw: &str) -> String;
+    /// Skip reason when the host has no IPv4 connectivity.
+    fn nat_no_ipv4(&self) -> String;
+    /// Failure reason when answered STUN servers lacked a valid dual-IP, dual-port
+    /// `OTHER-ADDRESS`.
+    fn nat_no_rfc5780_server(&self) -> String;
 }

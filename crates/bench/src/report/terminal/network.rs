@@ -3,12 +3,14 @@
 //! target's route; and why either item stopped short, in the catalog's words.
 
 use std::net::IpAddr;
+use std::net::SocketAddrV4;
 
 use bench_tool::NEXTTRACE;
 use bench_tool::job;
 use plugin_network::bgp;
 use plugin_network::bgp::BgpPath;
 use plugin_network::bgp::FamilyBgp;
+use plugin_network::bgp::PeeringDbProfile;
 use plugin_network::bgp::RpkiStatus;
 use plugin_network::bgp::asns;
 use plugin_network::cloudflare;
@@ -22,6 +24,7 @@ use plugin_network::iperf3::result::Way;
 use plugin_network::iperf3::servers;
 use plugin_network::iperf3::servers::ListError;
 use plugin_network::iperf3::servers::Rule;
+use plugin_network::nat;
 use plugin_network::taier;
 use plugin_network::taier::NodeOutcome;
 use plugin_network::taier::Operator;
@@ -58,6 +61,7 @@ use crate::locale::InetspeedRoundIssueRef;
 use crate::locale::InetspeedWarningRef;
 use crate::locale::ListRule;
 use crate::locale::LookupProblem;
+use crate::locale::NatField;
 use crate::locale::TaierCell;
 use crate::locale::TaierChoice;
 use crate::locale::TaierListProblem;
@@ -120,15 +124,31 @@ pub(super) fn iperf3(
     }
 }
 
-/// A server's row: its place, its provider, its speed each way, and its latency.
+/// A server's row: its place, its provider, its speed each way, its TCP retransmits, and its
+/// latency.
 fn row(tested: &Tested) -> Vec<String> {
     vec![
         locale::words().place(&tested.location, &tested.country),
         tested.provider.clone(),
         cell(&tested.upload),
         cell(&tested.download),
+        retransmits_cell(tested),
         tested.latency().map_or_else(|| MISSING.to_owned(), latency),
     ]
+}
+
+fn retransmits_cell(tested: &Tested) -> String {
+    let way_retrans = |way: &Way| match way {
+        Way::Measured(speed) => speed.retransmits,
+        _ => None,
+    };
+    match (way_retrans(&tested.upload), way_retrans(&tested.download)) {
+        (None, None) => MISSING.to_owned(),
+        (up, down) => {
+            let fmt = |val: Option<u64>| val.map_or_else(|| MISSING.to_owned(), |n| n.to_string());
+            format!("{} / {}", fmt(up), fmt(down))
+        }
+    }
 }
 
 /// A direction's cell: its speed, or what kept it from one.
@@ -690,10 +710,13 @@ pub(super) fn bgp(
     // 1. Side-by-side IPv4 / IPv6 BGP summary table.
     out.heading(indent, words.bgp_summary_title());
     let summary_headers = words.bgp_summary_headers().map(str::to_owned);
-    let summary_rows = build_bgp_summary_rows(v4, v6, show_ip);
+    let summary_rows = build_bgp_summary_rows(output, v4, v6, show_ip);
     out.table_left(&sub, &summary_headers, &summary_rows);
 
-    // 2. Per-family topology link / Mermaid diagram and top observed AS_PATHs.
+    // 2. PeeringDB IXP exchange roster per unique origin ASN (when non-empty).
+    render_bgp_ixps(out, output, v4, v6, indent, &sub);
+
+    // 3. Per-family topology link / Mermaid diagram and top observed AS_PATHs.
     for (ipv6, maybe_rep) in [(false, v4), (true, v6)] {
         let Some(rep) = maybe_rep else {
             continue;
@@ -737,6 +760,7 @@ pub(super) fn bgp(
 }
 
 fn build_bgp_summary_rows(
+    output: &bgp::Output,
     v4: Option<&FamilyBgp>,
     v6: Option<&FamilyBgp>,
     show_ip: bool,
@@ -750,7 +774,7 @@ fn build_bgp_summary_rows(
         ]
     };
 
-    vec![
+    let mut rows = vec![
         pair(BgpField::Address, &|rep| {
             if show_ip {
                 rep.address.to_string()
@@ -798,30 +822,183 @@ fn build_bgp_summary_rows(
             }
             words.bgp_visibility_cell(rep.total_peers, rep.distinct_paths)
         }),
-        pair(BgpField::Upstreams, &|rep| {
-            if !rep.announced {
+    ];
+
+    if output
+        .asn_profiles
+        .values()
+        .any(|profile| profile.neighbours.is_some())
+    {
+        rows.push(pair(BgpField::Neighbours, &|rep| {
+            let Some(counts) = rep
+                .origin_asn
+                .and_then(|asn| output.asn_profiles.get(&asn))
+                .and_then(|p| p.neighbours)
+            else {
                 return MISSING.to_owned();
+            };
+            words.bgp_neighbours_cell(
+                counts.upstreams,
+                counts.peers,
+                counts.downstreams,
+                counts.total,
+            )
+        }));
+    }
+
+    rows.push(pair(BgpField::Upstreams, &|rep| {
+        if !rep.announced {
+            return MISSING.to_owned();
+        }
+        if rep.upstreams.is_empty() {
+            return words.bgp_direct_peering().to_owned();
+        }
+        let total = rep.total_peers.max(1);
+        let mut items = Vec::new();
+        let shown = rep.upstreams.iter().take(SHOWN_UPSTREAMS);
+        for up in shown {
+            let pct = (u64::from(up.peers) * 100 + u64::from(total) / 2) / u64::from(total);
+            let item = match asn_label(rep, up.asn) {
+                Some(name) => format!("AS{} {name} ({pct}%)", up.asn),
+                None => format!("AS{} ({pct}%)", up.asn),
+            };
+            items.push(item);
+        }
+        if rep.upstreams.len() > SHOWN_UPSTREAMS {
+            items.push(format!("+{}", rep.upstreams.len() - SHOWN_UPSTREAMS));
+        }
+        items.join(", ")
+    }));
+
+    rows.push(pair(BgpField::Tier1, &|rep| {
+        if !rep.announced {
+            return MISSING.to_owned();
+        }
+        let reach = rep.tier1_reachability();
+        let direct_names = format_tier1_list(rep, &reach.direct);
+        let transit_names = format_tier1_list(rep, &reach.transit);
+        words.bgp_tier1_cell(
+            reach.direct.len(),
+            &direct_names,
+            reach.transit.len(),
+            &transit_names,
+        )
+    }));
+
+    if !output.asn_profiles.is_empty() {
+        rows.push(pair(BgpField::Ixps, &|rep| {
+            let Some(profile) = rep.origin_asn.and_then(|asn| output.asn_profiles.get(&asn)) else {
+                return MISSING.to_owned();
+            };
+            match &profile.peeringdb {
+                PeeringDbProfile::Registered { ixps, .. } => {
+                    let total_mbps: u64 = ixps.iter().map(|ix| ix.speed_mbps).sum();
+                    let speed_str = (total_mbps > 0).then(|| format_ixp_speed(total_mbps));
+                    words.bgp_ixp_summary_cell(ixps.len(), speed_str.as_deref())
+                }
+                PeeringDbProfile::NotRegistered => {
+                    words.bgp_peeringdb_status_cell("not_registered").to_owned()
+                }
+                PeeringDbProfile::RateLimited => {
+                    words.bgp_peeringdb_status_cell("rate_limited").to_owned()
+                }
+                PeeringDbProfile::Unavailable => MISSING.to_owned(),
             }
-            if rep.upstreams.is_empty() {
-                return words.bgp_direct_peering().to_owned();
-            }
-            let total = rep.total_peers.max(1);
-            let mut items = Vec::new();
-            let shown = rep.upstreams.iter().take(SHOWN_UPSTREAMS);
-            for up in shown {
-                let pct = (u64::from(up.peers) * 100 + u64::from(total) / 2) / u64::from(total);
-                let item = match asn_label(rep, up.asn) {
-                    Some(name) => format!("AS{} {name} ({pct}%)", up.asn),
-                    None => format!("AS{} ({pct}%)", up.asn),
-                };
-                items.push(item);
-            }
-            if rep.upstreams.len() > SHOWN_UPSTREAMS {
-                items.push(format!("+{}", rep.upstreams.len() - SHOWN_UPSTREAMS));
-            }
-            items.join(", ")
-        }),
-    ]
+        }));
+    }
+
+    rows
+}
+
+const SHOWN_TIER1_NAMES: usize = 4;
+const SHOWN_IXP_ROWS: usize = 16;
+
+fn format_tier1_list(rep: &FamilyBgp, list: &[u32]) -> String {
+    let mut names = Vec::new();
+    let head = list.iter().take(SHOWN_TIER1_NAMES);
+    for &asn in head {
+        match asn_label(rep, asn) {
+            Some(label) => names.push(label.to_owned()),
+            None => names.push(format!("AS{asn}")),
+        }
+    }
+    if list.len() > SHOWN_TIER1_NAMES {
+        names.push(format!("+{}", list.len() - SHOWN_TIER1_NAMES));
+    }
+    names.join(", ")
+}
+
+fn format_ixp_speed(mbps: u64) -> String {
+    if mbps == 0 {
+        MISSING.to_owned()
+    } else if mbps >= 1_000_000 && mbps.is_multiple_of(1_000_000) {
+        format!("{} Tbit/s", mbps / 1_000_000)
+    } else if mbps >= 1_000_000 {
+        format!("{:.1} Tbit/s", mbps as f64 / 1_000_000.0)
+    } else if mbps >= 1_000 && mbps.is_multiple_of(1_000) {
+        format!("{} Gbit/s", mbps / 1_000)
+    } else if mbps >= 1_000 {
+        format!("{:.1} Gbit/s", mbps as f64 / 1_000.0)
+    } else {
+        format!("{mbps} Mbit/s")
+    }
+}
+
+fn render_bgp_ixps(
+    out: &mut Out,
+    output: &bgp::Output,
+    v4: Option<&FamilyBgp>,
+    v6: Option<&FamilyBgp>,
+    indent: &str,
+    sub: &str,
+) {
+    let words = locale::words();
+    let mut ordered_origins = Vec::new();
+    let families = [v4, v6].into_iter().flatten();
+    for rep in families {
+        if let Some(asn) = rep.origin_asn
+            && !ordered_origins.iter().any(|(seen, _)| *seen == asn)
+        {
+            ordered_origins.push((asn, asn_label(rep, asn)));
+        }
+    }
+    for (asn, label) in ordered_origins {
+        let Some(PeeringDbProfile::Registered { ixps, .. }) = output
+            .asn_profiles
+            .get(&asn)
+            .map(|profile| &profile.peeringdb)
+        else {
+            continue;
+        };
+        if ixps.is_empty() {
+            continue;
+        }
+        out.heading(indent, &words.bgp_ixps_title(asn, label));
+        let headers = words.bgp_ixps_headers().map(str::to_owned);
+        let mut rows = Vec::new();
+        let shown = ixps.iter().take(SHOWN_IXP_ROWS);
+        for ix in shown {
+            let stacks = match (ix.ipv4, ix.ipv6) {
+                (true, true) => "IPv4, IPv6",
+                (true, false) => "IPv4",
+                (false, true) => "IPv6",
+                (false, false) => MISSING,
+            };
+            rows.push(vec![
+                ix.name.clone(),
+                format_ixp_speed(ix.speed_mbps),
+                stacks.to_owned(),
+            ]);
+        }
+        out.table_left(sub, &headers, &rows);
+        if ixps.len() > SHOWN_IXP_ROWS {
+            out.field(
+                sub,
+                &words.note(),
+                &words.bgp_ixps_truncated(SHOWN_IXP_ROWS, ixps.len()),
+            );
+        }
+    }
 }
 
 fn format_bgp_path_row(rep: &FamilyBgp, path: &BgpPath) -> Vec<String> {
@@ -1078,6 +1255,95 @@ pub(super) fn cloudflare_failure(failure: &cloudflare::Failure) -> String {
             words.cloudflare_no_result(&reason)
         }
         cloudflare::Failure::Cancelled => words.interrupted(),
+    }
+}
+
+/// RFC 5780 STUN NAT behavior (`network.nat`): method line and key-value fields, masking both
+/// `local_addr` and `mapped_addr` IPs unless `show_ip` is `true`.
+pub(super) fn nat(
+    out: &mut Out,
+    report: &Report<nat::Output, nat::Failure>,
+    indent: &str,
+    show_ip: bool,
+) {
+    let words = locale::words();
+    let Some(output) = &report.output else {
+        return;
+    };
+    out.line(&format!(
+        "{indent}{}",
+        words.nat_method(
+            output.settings.timeout_ms,
+            output.settings.retries,
+            output.settings.custom_endpoints,
+        )
+    ));
+    out.field(
+        indent,
+        words.nat_field(NatField::Type),
+        words.nat_type_label(output.nat_type.code()),
+    );
+    out.field(
+        indent,
+        words.nat_field(NatField::Mapping),
+        words.nat_mapping_label(output.mapping.code()),
+    );
+    out.field(
+        indent,
+        words.nat_field(NatField::Filtering),
+        words.nat_filtering_label(output.filtering.code()),
+    );
+    out.field(
+        indent,
+        words.nat_field(NatField::PortPreservation),
+        words.nat_port_label(output.port_preservation.code()),
+    );
+    out.field(
+        indent,
+        words.nat_field(NatField::Hairpin),
+        words.nat_hairpin_label(output.hairpin.code()),
+    );
+    if let Some(addr) = output.local_addr {
+        out.field(
+            indent,
+            words.nat_field(NatField::LocalEndpoint),
+            &format_nat_endpoint(addr, show_ip),
+        );
+    }
+    if let Some(addr) = output.mapped_addr {
+        out.field(
+            indent,
+            words.nat_field(NatField::MappedEndpoint),
+            &format_nat_endpoint(addr, show_ip),
+        );
+    }
+    if let Some(server) = output.server.as_deref() {
+        let rtt = output.rtt_micros.map(latency);
+        out.field(
+            indent,
+            words.nat_field(NatField::Server),
+            &words.nat_server_value(server, rtt.as_deref()),
+        );
+    }
+}
+
+fn format_nat_endpoint(addr: SocketAddrV4, show_ip: bool) -> String {
+    if show_ip {
+        addr.to_string()
+    } else {
+        format!("{}:{}", network::mask(IpAddr::V4(*addr.ip())), addr.port())
+    }
+}
+
+/// Why `network.nat` stopped short.
+pub(super) fn nat_failure(failure: &nat::Failure) -> String {
+    let words = locale::words();
+    match failure {
+        nat::Failure::InvalidEndpoint(raw) => words.nat_invalid_endpoint(raw),
+        nat::Failure::NoIpv4 => words.nat_no_ipv4(),
+        nat::Failure::NoRfc5780Server => words.nat_no_rfc5780_server(),
+        nat::Failure::Transport(why) => why.clone(),
+        nat::Failure::Cancelled => words.interrupted(),
     }
 }
 

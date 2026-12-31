@@ -127,6 +127,16 @@ fn host() -> HostProfile {
         }),
         congestion_control: Some("bbr".to_owned()),
         qdisc: Some("fq".to_owned()),
+        tcp_rmem: Some(bench_host::system::TcpBuffer {
+            min: 4096,
+            default: 131_072,
+            max: 6_291_456,
+        }),
+        tcp_wmem: Some(bench_host::system::TcpBuffer {
+            min: 4096,
+            default: 16_384,
+            max: 4_194_304,
+        }),
     };
     let target = |text: &str| text.parse().expect("a target");
     HostProfile {
@@ -894,6 +904,27 @@ fn bgp_renders_text_imageupload_url_mermaid_and_json_svg_with_ip_masking() {
                 ipv6_reachable: false,
                 ipv4: Some(Box::new(v4_bgp.clone())),
                 ipv6: None,
+                asn_profiles: BTreeMap::from([(
+                    64500,
+                    bgp::AsnProfile {
+                        neighbours: Some(bgp::NeighbourCounts {
+                            upstreams: 2,
+                            peers: 14,
+                            downstreams: 3,
+                            total: 19,
+                        }),
+                        peeringdb: bgp::PeeringDbProfile::Registered {
+                            network_type: Some("NSP".to_owned()),
+                            facilities: Some(2),
+                            ixps: vec![bgp::IxpPresence {
+                                name: "HKIX".to_owned(),
+                                speed_mbps: 10_000,
+                                ipv4: true,
+                                ipv6: true,
+                            }],
+                        },
+                    },
+                )]),
                 notes: Vec::new(),
                 upload_notes: vec![(true, "HTTP status 429".to_owned())],
             }),
@@ -947,6 +978,7 @@ fn bgp_renders_text_imageupload_url_mermaid_and_json_svg_with_ip_masking() {
                     ..v4_bgp
                 })),
                 ipv6: None,
+                asn_profiles: BTreeMap::new(),
                 notes: Vec::new(),
                 upload_notes: Vec::new(),
             }),
@@ -1031,6 +1063,7 @@ fn bgp_renders_text_imageupload_url_mermaid_and_json_svg_with_ip_masking() {
                     diagram_url: None,
                 })),
                 ipv6: None,
+                asn_profiles: BTreeMap::new(),
                 notes: Vec::new(),
                 upload_notes: Vec::new(),
             }),
@@ -1832,6 +1865,127 @@ fn tcping_renders_text_markdown_and_json_across_all_languages() {
             let localized = report::render(&page, Format::Text, None);
             assert_ne!(localized, text);
             assert_eq!(report::render(&page, Format::Json, None), json_raw);
+        });
+    }
+}
+
+#[test]
+fn nat_renders_text_markdown_json_and_masks_local_and_mapped_endpoints() {
+    use std::net::Ipv4Addr;
+    use std::net::SocketAddrV4;
+
+    use plugin_network::nat;
+
+    let nat_run = Run {
+        id: "network.nat",
+        group: "network",
+        title: Some("NAT behavior"),
+        status: Status::Completed,
+        started: Some(Duration::from_secs(0)),
+        elapsed: Some(Duration::from_millis(850)),
+        result: Some(Measured::NetworkNat(Report {
+            output: Some(nat::Output {
+                settings: nat::Settings::default(),
+                nat_type: nat::NatType::FullCone,
+                mapping: nat::MappingBehavior::EndpointIndependent,
+                filtering: nat::FilteringBehavior::EndpointIndependent,
+                port_preservation: nat::PortPreservation::Preserved,
+                hairpin: nat::Hairpin::Supported,
+                server: Some("stun.1und1.de:3478".to_owned()),
+                local_addr: Some(SocketAddrV4::new(Ipv4Addr::new(10, 0, 0, 5), 42000)),
+                mapped_addr: Some(SocketAddrV4::new(Ipv4Addr::new(198, 51, 100, 88), 42000)),
+                rtt_micros: Some(18_500),
+            }),
+            stop: None,
+        })),
+    };
+    let nat_failed = Run {
+        id: "network.nat",
+        group: "network",
+        title: Some("NAT behavior"),
+        status: Status::Failed(None),
+        started: Some(Duration::from_secs(1)),
+        elapsed: Some(Duration::from_millis(200)),
+        result: Some(Measured::NetworkNat(Report {
+            output: None,
+            stop: Some(Stop::Failed(nat::Failure::NoRfc5780Server)),
+        })),
+    };
+
+    let host = host();
+    let runs = [nat_run, nat_failed];
+    let masked_page = Page {
+        version: "0.1.5",
+        host: &host,
+        runs: &runs,
+        not_applicable: &[],
+        total: Duration::from_secs(1),
+        show_ip: false,
+    };
+
+    let text = report::render(&masked_page, Format::Text, None);
+    assert!(text.contains("Full Cone NAT (NAT 1)"), "{text}");
+    assert!(text.contains("stun.1und1.de:3478 (18.5 ms)"), "{text}");
+    assert!(
+        text.contains("10.0.*.*:42000") && text.contains("198.51.*.*:42000"),
+        "masked text endpoints:\n{text}"
+    );
+    assert!(
+        !text.contains("10.0.0.5") && !text.contains("198.51.100.88"),
+        "must not leak unmasked local or mapped IP:\n{text}"
+    );
+
+    let md = report::render(&masked_page, Format::Markdown, None);
+    assert!(
+        md.contains("## NAT behavior") && md.contains("Full Cone NAT (NAT 1)"),
+        "{md}"
+    );
+    assert!(
+        !md.contains("10.0.0.5") && !md.contains("198.51.100.88"),
+        "{md}"
+    );
+
+    let json_raw = report::render(&masked_page, Format::Json, None);
+    assert!(
+        !json_raw.contains("10.0.0.5") && !json_raw.contains("198.51.100.88"),
+        "{json_raw}"
+    );
+    let parsed: serde_json::Value = serde_json::from_str(&json_raw).expect("valid JSON");
+    assert_eq!(parsed["runs"][0]["id"], "network.nat");
+    assert_eq!(parsed["runs"][0]["output"]["nat_type"], "full_cone");
+    assert_eq!(parsed["runs"][0]["output"]["local_addr"], "10.0.*.*:42000");
+    assert_eq!(
+        parsed["runs"][0]["output"]["mapped_addr"],
+        "198.51.*.*:42000"
+    );
+    assert_eq!(parsed["runs"][1]["status"], "failed");
+    assert!(parsed["runs"][1]["reason"].as_str().is_some());
+
+    let shown_page = Page {
+        show_ip: true,
+        ..masked_page
+    };
+    let shown_json: serde_json::Value =
+        serde_json::from_str(&report::render(&shown_page, Format::Json, None))
+            .expect("valid unmasked JSON");
+    assert_eq!(
+        shown_json["runs"][0]["output"]["local_addr"],
+        "10.0.0.5:42000"
+    );
+    assert_eq!(
+        shown_json["runs"][0]["output"]["mapped_addr"],
+        "198.51.100.88:42000"
+    );
+
+    for lang in [Language::ZhCn, Language::ZhTw, Language::Ja] {
+        locale::with_language(lang, || {
+            let localized = report::render(&masked_page, Format::Text, None);
+            assert_ne!(localized, text);
+            assert!(
+                !localized.contains("10.0.0.5") && !localized.contains("198.51.100.88"),
+                "{lang:?} leaked IP:\n{localized}"
+            );
+            assert_eq!(report::render(&masked_page, Format::Json, None), json_raw);
         });
     }
 }
