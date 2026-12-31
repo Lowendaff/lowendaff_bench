@@ -36,6 +36,12 @@ pub const DEFAULT_BASE_URL: &str = "https://stat.ripe.net/data";
 /// Default PeeringDB public REST API root URL.
 pub const DEFAULT_PEERINGDB_URL: &str = "https://www.peeringdb.com/api";
 
+/// User-Agent header sent on PeeringDB API requests.
+const PEERINGDB_USER_AGENT: (&str, &str) = (
+    "user-agent",
+    "lowendaff-bench (https://github.com/Lowendaff/lowendaff_bench)",
+);
+
 /// Maximum PeeringDB `/net?asn=<n>&depth=2` payload read (2 MiB, covering large multi-IXP ASNs).
 const PEERINGDB_MAX_BYTES: usize = 2 * 1024 * 1024;
 
@@ -374,7 +380,8 @@ async fn query_asn_profile(
     fallback: Option<IpFamily>,
 ) -> Result<AsnProfile, FamilyError> {
     let neigh_url = format!("{ripe_base}/asn-neighbours/data.json?resource=AS{asn}");
-    let pdb_url = format!("{peeringdb_base}/net?asn={asn}&depth=2");
+    let pdb_url =
+        format!("{peeringdb_base}/net?asn={asn}&depth=2&fields=info_type,fac_count,netixlan_set");
 
     let neigh_fut = async {
         match fetch_with_fallback(
@@ -394,17 +401,13 @@ async fn query_asn_profile(
         }
     };
     let pdb_fut = async {
-        match fetch_with_fallback(
-            ctx,
-            &pdb_url,
-            redact_ips,
-            family,
-            fallback,
-            ENRICH_TIMEOUT,
-            PEERINGDB_MAX_BYTES,
-        )
-        .await
-        {
+        let spec = FetchSpec {
+            url: &pdb_url,
+            headers: &[PEERINGDB_USER_AGENT],
+            timeout: ENRICH_TIMEOUT,
+            max_bytes: PEERINGDB_MAX_BYTES,
+        };
+        match fetch_spec_with_fallback(ctx, &spec, redact_ips, family, fallback).await {
             Ok(resp) => Ok(parse::parse_peeringdb(resp.status, &resp.body)),
             Err(FamilyError::Cancelled) => Err(FamilyError::Cancelled),
             Err(FamilyError::Failed(_)) => Ok(PeeringDbProfile::Unavailable),
@@ -418,6 +421,13 @@ async fn query_asn_profile(
     })
 }
 
+struct FetchSpec<'a> {
+    url: &'a str,
+    headers: &'a [(&'a str, &'a str)],
+    timeout: Duration,
+    max_bytes: usize,
+}
+
 async fn fetch_with_fallback(
     ctx: &Context<Output>,
     url: &str,
@@ -427,11 +437,31 @@ async fn fetch_with_fallback(
     timeout: Duration,
     max_bytes: usize,
 ) -> Result<HttpResponse, FamilyError> {
+    let spec = FetchSpec {
+        url,
+        headers: &[],
+        timeout,
+        max_bytes,
+    };
+    fetch_spec_with_fallback(ctx, &spec, ips, family, fallback).await
+}
+
+async fn fetch_spec_with_fallback(
+    ctx: &Context<Output>,
+    spec: &FetchSpec<'_>,
+    ips: &[IpAddr],
+    family: IpFamily,
+    fallback: Option<IpFamily>,
+) -> Result<HttpResponse, FamilyError> {
     let build = |fam: IpFamily| {
-        HttpRequest::get(fam, url)
+        let mut req = HttpRequest::get(fam, spec.url)
             .with_redirect(RedirectPolicy::Follow { max: 2 })
-            .with_timeout(timeout)
-            .with_max_bytes(max_bytes)
+            .with_timeout(spec.timeout)
+            .with_max_bytes(spec.max_bytes);
+        for &(name, value) in spec.headers {
+            req = req.with_header(name, value);
+        }
+        req
     };
     match ctx.probe(&build(family)).await {
         Ok(resp) => Ok(resp),

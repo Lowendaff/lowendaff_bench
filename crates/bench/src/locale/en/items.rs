@@ -2302,9 +2302,10 @@ impl NatWords for English {
 
     fn nat_hairpin_label(&self, code: &str) -> &'static str {
         match code {
+            "not_applicable" => "Not applicable (direct IP)",
             "supported" => "Supported",
             "unsupported" => "Not supported",
-            _ => "Not applicable (direct IP)",
+            _ => "Unknown",
         }
     }
 
@@ -2319,6 +2320,10 @@ impl NatWords for English {
         format!("invalid STUN server endpoint `{raw}`")
     }
 
+    fn nat_no_servers(&self) -> String {
+        "no STUN server configured".to_owned()
+    }
+
     fn nat_no_ipv4(&self) -> String {
         "needs an IPv4 connection".to_owned()
     }
@@ -2326,6 +2331,14 @@ impl NatWords for English {
     fn nat_no_rfc5780_server(&self) -> String {
         "configured STUN servers did not advertise a dual-IP, dual-port RFC 5780 OTHER-ADDRESS"
             .to_owned()
+    }
+
+    fn nat_no_ipv4_address(&self, server: &str) -> String {
+        format!("{server} has no IPv4 address")
+    }
+
+    fn nat_no_resolver(&self) -> String {
+        "no DNS resolver available".to_owned()
     }
 }
 

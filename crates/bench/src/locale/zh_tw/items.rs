@@ -2217,9 +2217,10 @@ impl NatWords for TraditionalChinese {
 
     fn nat_hairpin_label(&self, code: &str) -> &'static str {
         match code {
+            "not_applicable" => "不適用 (公網直連)",
             "supported" => "支援",
             "unsupported" => "不支援",
-            _ => "不適用 (公網直連)",
+            _ => "未知",
         }
     }
 
@@ -2234,12 +2235,24 @@ impl NatWords for TraditionalChinese {
         format!("無效的 STUN 伺服器位址 `{raw}`")
     }
 
+    fn nat_no_servers(&self) -> String {
+        "未設定 STUN 伺服器".to_owned()
+    }
+
     fn nat_no_ipv4(&self) -> String {
         "需要可用的 IPv4 網路連線".to_owned()
     }
 
     fn nat_no_rfc5780_server(&self) -> String {
         "所測 STUN 伺服器均未回傳有效的雙 IP 雙連接埠 RFC 5780 OTHER-ADDRESS".to_owned()
+    }
+
+    fn nat_no_ipv4_address(&self, server: &str) -> String {
+        format!("{server} 無可用的 IPv4 解析位址")
+    }
+
+    fn nat_no_resolver(&self) -> String {
+        "無可用 DNS 解析器".to_owned()
     }
 }
 

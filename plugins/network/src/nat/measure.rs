@@ -35,7 +35,7 @@ pub async fn measure(
 
     let mut saw_udp_timeout = false;
     let mut saw_unsupported = false;
-    let mut last_transport: Option<String> = None;
+    let mut last_failure: Option<Failure> = None;
 
     for server in candidates {
         if ctx.cancel_token().is_cancelled() {
@@ -70,13 +70,15 @@ pub async fn measure(
             }
             Err(NetError::Cancelled) => return Err(Stop::Failed(Failure::Cancelled)),
             Err(NetError::NoAddress) => {
-                last_transport = Some(format!("{} has no IPv4 address", server.host));
+                last_failure = Some(Failure::NoIpv4Address {
+                    server: server.host.clone(),
+                });
             }
             Err(NetError::NoResolver) => {
-                last_transport = Some("no DNS resolver available".to_owned());
+                last_failure = Some(Failure::NoResolver);
             }
             Err(NetError::Transport(why)) => {
-                last_transport = Some(why);
+                last_failure = Some(Failure::Transport(why));
             }
         }
     }
@@ -89,7 +91,5 @@ pub async fn measure(
         ctx.publish(&out);
         return Ok(out);
     }
-    Err(Stop::Failed(Failure::Transport(
-        last_transport.unwrap_or_else(|| "no STUN server configured".to_owned()),
-    )))
+    Err(Stop::Failed(last_failure.unwrap_or(Failure::NoServers)))
 }

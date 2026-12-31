@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use bench_api::CancellationToken;
@@ -30,7 +31,15 @@ use plugin_network::bgp::Output;
 use plugin_network::bgp::RpkiStatus;
 use tokio::time::Instant;
 
-struct MockRipeHttp;
+const EXPECTED_PEERINGDB_UA: &str =
+    "lowendaff-bench (https://github.com/Lowendaff/lowendaff_bench)";
+
+type RecordedRequest = (String, Vec<(String, String)>);
+
+#[derive(Default)]
+struct MockRipeHttp {
+    peeringdb_requests: Mutex<Vec<RecordedRequest>>,
+}
 
 impl HttpClient for MockRipeHttp {
     fn send<'a>(&'a self, req: &'a HttpRequest) -> HttpFuture<'a> {
@@ -39,6 +48,22 @@ impl HttpClient for MockRipeHttp {
             if req.family == IpFamily::Ipv6 {
                 return Err(HttpError::NoAddress);
             }
+            if req.url.contains("/net?") {
+                self.peeringdb_requests
+                    .lock()
+                    .expect("peeringdb_requests mutex")
+                    .push((req.url.clone(), req.headers.clone()));
+            } else {
+                assert!(
+                    req.headers.is_empty(),
+                    "RIPEstat request should not attach PeeringDB custom headers: {:?}",
+                    req.headers
+                );
+            }
+            let has_peeringdb_ua = req
+                .headers
+                .iter()
+                .any(|(k, v)| k == "user-agent" && v == EXPECTED_PEERINGDB_UA);
             let body = if req.url.contains("/bgp-state/") {
                 if req.url.contains("2001:db8::9") {
                     concat!(
@@ -69,7 +94,11 @@ impl HttpClient for MockRipeHttp {
                     r#""left":2,"right":1,"unique":9,"uncertain":6}}}"#
                 )
                 .to_owned()
-            } else if req.url.contains("/net?asn=64500") {
+            } else if req
+                .url
+                .ends_with("/net?asn=64500&depth=2&fields=info_type,fac_count,netixlan_set")
+                && has_peeringdb_ua
+            {
                 concat!(
                     r#"{"data":[{"asn":64500,"info_type":"NSP","fac_count":2,"netixlan_set":["#,
                     r#"{"ix_id":1,"name":"HKIX: Main","speed":10000,"ipaddr4":"198.51.100.10","#,
@@ -147,7 +176,8 @@ async fn measures_dual_stack_bgp_with_ipv6_transport_fallback_and_holder_lookup(
             },
         },
     };
-    let ctx = make_ctx(host_with_network(net), Arc::new(MockRipeHttp));
+    let mock_http = Arc::new(MockRipeHttp::default());
+    let ctx = make_ctx(host_with_network(net), mock_http.clone());
     let plugin = Bgp {
         base_url: Some("http://127.0.0.1:18083".to_owned()),
         peeringdb_url: Some("http://127.0.0.1:18083".to_owned()),
@@ -155,6 +185,32 @@ async fn measures_dual_stack_bgp_with_ipv6_transport_fallback_and_holder_lookup(
     };
 
     let out = plugin.run(&ctx).await.expect("dual-stack BGP succeeds");
+    let pdb_reqs = mock_http
+        .peeringdb_requests
+        .lock()
+        .expect("peeringdb_requests")
+        .clone();
+    assert_eq!(
+        pdb_reqs,
+        vec![
+            (
+                concat!(
+                    "http://127.0.0.1:18083/net?asn=64500",
+                    "&depth=2&fields=info_type,fac_count,netixlan_set"
+                )
+                .to_owned(),
+                vec![("user-agent".to_owned(), EXPECTED_PEERINGDB_UA.to_owned())],
+            ),
+            (
+                concat!(
+                    "http://127.0.0.1:18083/net?asn=64501",
+                    "&depth=2&fields=info_type,fac_count,netixlan_set"
+                )
+                .to_owned(),
+                vec![("user-agent".to_owned(), EXPECTED_PEERINGDB_UA.to_owned())],
+            ),
+        ]
+    );
     assert!(out.settings.custom_endpoints);
     assert!(out.settings.upload);
     let prof_v4 = out.asn_profiles.get(&64500).expect("AS64500 profile");
@@ -191,7 +247,10 @@ async fn measures_dual_stack_bgp_with_ipv6_transport_fallback_and_holder_lookup(
 #[tokio::test]
 async fn skips_when_offline_or_without_public_ip() {
     let offline = Network::default();
-    let ctx = make_ctx(host_with_network(offline), Arc::new(MockRipeHttp));
+    let ctx = make_ctx(
+        host_with_network(offline),
+        Arc::new(MockRipeHttp::default()),
+    );
     let res = Bgp::default().run(&ctx).await;
     assert_eq!(res, Err(Stop::Skipped(Failure::NoFamily)));
 
@@ -202,7 +261,10 @@ async fn skips_when_offline_or_without_public_ip() {
         },
         ipv6: Family::default(),
     };
-    let no_ip_ctx = make_ctx(host_with_network(reachable_no_ip), Arc::new(MockRipeHttp));
+    let no_ip_ctx = make_ctx(
+        host_with_network(reachable_no_ip),
+        Arc::new(MockRipeHttp::default()),
+    );
     assert_eq!(
         Bgp::default().run(&no_ip_ctx).await,
         Err(Stop::Skipped(Failure::NoPublicAddress))

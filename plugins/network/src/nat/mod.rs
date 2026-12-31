@@ -31,8 +31,8 @@ pub use result::Settings;
 pub const DEFAULT_SERVERS: [&str; 4] = [
     "stun.1und1.de:3478",
     "stunserver2025.stunprotocol.org:3478",
-    "stun.gmx.net:3478",
-    "stun.sipgate.net:3478",
+    "stun.hoiio.com:3478",
+    "stun.mixvoip.com:3478",
 ];
 
 /// RFC 5780 STUN NAT behavior plugin (`network.nat`), configured from `[plugins."network.nat"]`.

@@ -1340,8 +1340,11 @@ pub(super) fn nat_failure(failure: &nat::Failure) -> String {
     let words = locale::words();
     match failure {
         nat::Failure::InvalidEndpoint(raw) => words.nat_invalid_endpoint(raw),
+        nat::Failure::NoServers => words.nat_no_servers(),
         nat::Failure::NoIpv4 => words.nat_no_ipv4(),
         nat::Failure::NoRfc5780Server => words.nat_no_rfc5780_server(),
+        nat::Failure::NoIpv4Address { server } => words.nat_no_ipv4_address(server),
+        nat::Failure::NoResolver => words.nat_no_resolver(),
         nat::Failure::Transport(why) => why.clone(),
         nat::Failure::Cancelled => words.interrupted(),
     }

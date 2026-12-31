@@ -2209,9 +2209,10 @@ impl NatWords for SimplifiedChinese {
 
     fn nat_hairpin_label(&self, code: &str) -> &'static str {
         match code {
+            "not_applicable" => "不适用 (公网直连)",
             "supported" => "支持",
             "unsupported" => "不支持",
-            _ => "不适用 (公网直连)",
+            _ => "未知",
         }
     }
 
@@ -2226,12 +2227,24 @@ impl NatWords for SimplifiedChinese {
         format!("无效的 STUN 服务器地址 `{raw}`")
     }
 
+    fn nat_no_servers(&self) -> String {
+        "未配置 STUN 服务器".to_owned()
+    }
+
     fn nat_no_ipv4(&self) -> String {
         "需要可用的 IPv4 网络连接".to_owned()
     }
 
     fn nat_no_rfc5780_server(&self) -> String {
         "所测 STUN 服务器均未返回有效的双 IP 双端口 RFC 5780 OTHER-ADDRESS".to_owned()
+    }
+
+    fn nat_no_ipv4_address(&self, server: &str) -> String {
+        format!("{server} 无可用的 IPv4 解析地址")
+    }
+
+    fn nat_no_resolver(&self) -> String {
+        "无可用 DNS 解析器".to_owned()
     }
 }
 
