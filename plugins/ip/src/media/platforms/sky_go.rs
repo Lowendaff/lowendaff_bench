@@ -1,10 +1,9 @@
-//! Sky Go UK/IE OAuth sign-in availability probe.
+//! Sky Go UK/IE Identity Portal session availability probe.
 
 use bench_api::Context;
 use bench_api::HttpRequest;
 use bench_api::HttpResponse;
 use bench_api::IpFamily;
-use bench_api::RedirectPolicy;
 
 use super::super::parse;
 use super::super::result::Output;
@@ -19,7 +18,7 @@ pub const SPEC: Platform = Platform {
     probe,
 };
 
-/// Probes Sky Go over `family`.
+/// Probes Sky Go over `family` against Sky Identity Portal's Akamai geo-fenced session endpoint.
 pub fn probe<'a>(
     ctx: &'a Context<Output>,
     family: IpFamily,
@@ -27,14 +26,14 @@ pub fn probe<'a>(
 ) -> ProbeFuture<'a> {
     Box::pin(async move {
         let url = |real: &str| parse::endpoint(base_url, SPEC.id, "check", real);
-        let req = HttpRequest::get(
-            family,
-            url(concat!(
-                "https://skyid.sky.com/authorise/skygo",
-                "?response_type=token&client_id=sky&appearance=compact&redirect_uri=skygo://auth"
-            )),
-        )
-        .with_redirect(RedirectPolicy::Follow { max: 5 });
+        let req = HttpRequest::get(family, url("https://uiapi.id.sky.com/portal/check-session"))
+            .with_header("accept", "application/json")
+            .with_header("origin", "https://id.sky.com")
+            .with_header("referer", "https://id.sky.com/skygo")
+            .with_header("x-skyott-proposition", "SKYGO")
+            .with_header("x-skyott-provider", "SKY")
+            .with_header("x-skyott-territory", "GB")
+            .with_header("x-skyid-service", "skygo");
         match parse::send(ctx, req).await {
             Ok(res) => parse(&res),
             Err(verdict) => verdict,
@@ -56,7 +55,14 @@ pub fn parse(response: &HttpResponse) -> Verdict {
     {
         return Verdict::no();
     }
-    if response.status == 200 && (body.contains("skygosignin") || body.contains("sign in</h3>")) {
+    if response.status == 401 {
+        return Verdict::yes_in("GB");
+    }
+    if response.status == 200
+        && (parse::json(response).is_some()
+            || body.contains("skygosignin")
+            || body.contains("sign in</h3>"))
+    {
         return Verdict::yes_in("GB");
     }
     if (200..300).contains(&response.status) {

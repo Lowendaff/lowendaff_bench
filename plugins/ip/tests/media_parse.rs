@@ -244,6 +244,16 @@ fn global_platform_modules_distinguish_full_originals_regions_and_restrictions()
         "NSES-UH4",
     );
     assert_eq!(netflix::parse(&nf_us, &nf_orig), Verdict::yes_in("US"));
+    let nf_og_locale = response(
+        200,
+        "https://www.netflix.com/title/81280792",
+        &[],
+        r#"<meta data-rh="true" property="og:locale" content="en-US"/>"#,
+    );
+    assert_eq!(
+        netflix::parse(&nf_og_locale, &nf_og_locale),
+        Verdict::yes_in("US")
+    );
     assert_eq!(
         netflix::parse(&nf_404, &nf_orig),
         Verdict::OriginalsOnly {
@@ -328,6 +338,20 @@ fn global_platform_modules_distinguish_full_originals_regions_and_restrictions()
         r#"<script>{"currentTerritory":"GB"}</script>"#,
     );
     assert_eq!(prime_video::parse(&pv), Verdict::yes_in("GB"));
+    let pv_escaped = response(
+        200,
+        "https://www.primevideo.com/offers/nonprimehomepage",
+        &[],
+        r#"{"signin":"countryCode=JP\u0026language=en_US"}"#,
+    );
+    assert_eq!(prime_video::parse(&pv_escaped), Verdict::yes_in("JP"));
+    let pv_captcha = response(
+        200,
+        "https://www.primevideo.com/",
+        &[],
+        "contact api-services-support@amazon.com",
+    );
+    assert_eq!(prime_video::parse(&pv_captcha), Verdict::BlockedWaf);
 
     let atv_hk = response(200, "https://gspe1-ssl.ls.apple.com/pep/gcc", &[], "HK\n");
     assert_eq!(apple_tv::parse(&atv_hk), Verdict::yes_in("HK"));
@@ -448,6 +472,18 @@ fn global_platform_modules_distinguish_full_originals_regions_and_restrictions()
         r#"{"errors":[],"data":{"iso3166_code":"es"}}"#,
     );
     assert_eq!(rakuten_tv::parse(&rk), Verdict::yes_in("ES"));
+    let rk_vpn = response(
+        403,
+        "https://gizmo.rakuten.tv/v3/me/start",
+        &[],
+        r#"{"errors":[{"code":"exception.forbidden_vpn"}]}"#,
+    );
+    assert_eq!(
+        rakuten_tv::parse(&rk_vpn),
+        Verdict::No {
+            restriction: Some(Restriction::ProxyDetected)
+        }
+    );
 
     let mubi_redir = response(200, "https://mubi.com/en/hk", &[], "<html></html>");
     assert_eq!(mubi::parse(&mubi_redir), Verdict::yes_in("HK"));
@@ -915,6 +951,24 @@ fn europe_americas_and_oceania_platform_modules_cover_every_regional_service() {
     assert_eq!(
         sky_go::parse(&response(
             200,
+            "https://uiapi.id.sky.com/portal/check-session",
+            &[],
+            r#"{"authenticated":false}"#
+        )),
+        Verdict::yes_in("GB")
+    );
+    assert_eq!(
+        sky_go::parse(&response(
+            401,
+            "https://uiapi.id.sky.com/portal/check-session",
+            &[],
+            r#"{"code":"UNAUTHORIZED"}"#
+        )),
+        Verdict::yes_in("GB")
+    );
+    assert_eq!(
+        sky_go::parse(&response(
+            200,
             "https://x",
             &[],
             "<div id=\"skygoSignin\"></div>"
@@ -1179,6 +1233,15 @@ fn europe_americas_and_oceania_platform_modules_cover_every_regional_service() {
         Verdict::yes_in("US")
     );
     assert_eq!(
+        peacock::parse(&response(
+            200,
+            "https://www.peacocktv.com/",
+            &[],
+            "<html><title>Peacock: Stream TV and Movies Online</title></html>"
+        )),
+        Verdict::yes_in("US")
+    );
+    assert_eq!(
         peacock::parse(&response(200, "https://www.peacocktv.com/", &[], "")),
         parse::no_region()
     );
@@ -1316,8 +1379,16 @@ fn europe_americas_and_oceania_platform_modules_cover_every_regional_service() {
         Verdict::no()
     );
     assert_eq!(
+        binge::parse(&response(302, "https://auth.streamotion.com.au/", &[], "")),
+        Verdict::yes_in("AU")
+    );
+    assert_eq!(
         binge::parse(&response(401, "https://x", &[], "{}")),
         Verdict::yes_in("AU")
+    );
+    assert_eq!(
+        binge::parse(&response(403, "https://auth.streamotion.com.au/", &[], "")),
+        Verdict::no()
     );
     assert_eq!(
         kayo_sports::parse(&response(200, "https://x", &[], "{}")),
