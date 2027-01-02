@@ -21,10 +21,10 @@ pub const SPEC: Platform = Platform {
 
 /// Probes Google Search over `family` without following `/sorry/` CAPTCHA redirects.
 ///
-/// When Google GeoIP classifies an overseas IP as Mainland China (`CN`), `www.google.com/search`
-/// returns `HTTP 302` to `www.google.com.hk` (`pref=hkredirect`) rather than `google.cn`. In that
-/// case we issue one non-following check against `www.google.com.hk/search` to distinguish usable
-/// `CN`-redirected search (`Verdict::yes_in("CN")`) from a stacked `/sorry/` CAPTCHA challenge.
+/// When `www.google.com/search` redirects to `www.google.com.hk` (such as `pref=hkredirect`) or
+/// another official regional Google Search domain, we issue one non-following check against the
+/// regional search endpoint to report pure anti-abuse CAPTCHA status (`Verdict::yes()` vs
+/// `Restriction::Captcha`) without emitting a region code.
 pub fn probe<'a>(
     ctx: &'a Context<Output>,
     family: IpFamily,
@@ -45,7 +45,7 @@ pub fn probe<'a>(
             Err(verdict) => return verdict,
         };
 
-        if is_cn_hk_redirect(&res) {
+        if is_hk_search_redirect(&res) {
             let hk_req = HttpRequest::get(
                 family,
                 parse::endpoint(
@@ -56,7 +56,7 @@ pub fn probe<'a>(
                 ),
             );
             return match parse::send(ctx, hk_req).await {
-                Ok(hk_res) => parse_cn_followup(&hk_res),
+                Ok(hk_res) => parse(&hk_res),
                 Err(verdict) => verdict,
             };
         }
@@ -75,20 +75,9 @@ pub fn probe<'a>(
     })
 }
 
-/// Parses Google Search's initial HTTP response into a [`Verdict`].
+/// Parses a Google Search HTTP response into a pure anti-abuse CAPTCHA [`Verdict`].
 #[must_use]
 pub fn parse(response: &HttpResponse) -> Verdict {
-    parse_with_cn(response, false)
-}
-
-/// Parses the `www.google.com.hk/search` follow-up response after a `CN -> HK` (`hkredirect`)
-/// `302` from `www.google.com`.
-#[must_use]
-pub fn parse_cn_followup(response: &HttpResponse) -> Verdict {
-    parse_with_cn(response, true)
-}
-
-fn parse_with_cn(response: &HttpResponse, cn_redirected: bool) -> Verdict {
     let lower_url = response.final_url.to_ascii_lowercase();
     let lower_loc = response
         .header("location")
@@ -112,15 +101,8 @@ fn parse_with_cn(response: &HttpResponse, cn_redirected: bool) -> Verdict {
             restriction: Some(Restriction::ChinaMainland),
         };
     }
-    let ok_verdict = || {
-        if cn_redirected {
-            Verdict::yes_in("CN")
-        } else {
-            Verdict::yes()
-        }
-    };
     if (300..400).contains(&response.status) && is_consent_redirect(&lower_loc) {
-        return ok_verdict();
+        return Verdict::yes();
     }
     if matches!(response.status, 403 | 451) {
         return Verdict::no();
@@ -130,7 +112,7 @@ fn parse_with_cn(response: &HttpResponse, cn_redirected: bool) -> Verdict {
             || lower_body.contains("<title>")
             || lower_body.contains("google"))
     {
-        return ok_verdict();
+        return Verdict::yes();
     }
     Verdict::Unexpected(format!("HTTP {}", response.status))
 }
@@ -177,7 +159,7 @@ fn is_google_cn_redirect(lower_loc: &str) -> bool {
     matches!(host, "google.cn" | "www.google.cn")
 }
 
-fn is_cn_hk_redirect(response: &HttpResponse) -> bool {
+fn is_hk_search_redirect(response: &HttpResponse) -> bool {
     if !(300..400).contains(&response.status) {
         return false;
     }
@@ -385,20 +367,20 @@ mod tests {
                 "spoofed redirect {spoofed} must not pass"
             );
             assert!(
-                !super::is_cn_hk_redirect(&redirect(spoofed)),
-                "spoofed redirect {spoofed} must not trigger CN->HK follow-up"
+                !super::is_hk_search_redirect(&redirect(spoofed)),
+                "spoofed redirect {spoofed} must not trigger .com.hk follow-up"
             );
         }
     }
 
     #[tokio::test]
-    async fn follows_cn_hkredirect_to_distinguish_usable_cn_search_from_sorry_captcha() {
+    async fn follows_hkredirect_to_report_pure_captcha_status_without_region() {
         let hk_redirect_loc = concat!(
             "https://www.google.com.hk/url?sa=p&hl=zh-CN&pref=hkredirect&pval=yes",
             "&q=https://www.google.com.hk/search%3Fq%3Dwikipedia%26hl%3Den"
         );
 
-        // Case 1: CN -> google.com.hk redirect where .com.hk search succeeds without CAPTCHA.
+        // Case 1: google.com.hk redirect where .com.hk search succeeds without CAPTCHA.
         let http_ok = SequencedHttp::new(vec![
             Ok(redirect(hk_redirect_loc)),
             Ok(ok_html(
@@ -409,7 +391,7 @@ mod tests {
         let ctx_ok = test_context(Arc::clone(&http_ok) as Arc<dyn HttpClient>);
         let verdict_ok =
             (super::SPEC.probe)(&ctx_ok, IpFamily::Ipv4, Some("http://127.0.0.1:9")).await;
-        assert_eq!(verdict_ok, Verdict::yes_in("CN"));
+        assert_eq!(verdict_ok, Verdict::yes());
         assert_eq!(
             http_ok.seen(),
             vec![
@@ -418,7 +400,7 @@ mod tests {
             ]
         );
 
-        // Case 2: CN -> google.com.hk redirect where .com.hk then challenges with /sorry/ CAPTCHA.
+        // Case 2: google.com.hk redirect where .com.hk then challenges with /sorry/ CAPTCHA.
         let http_captcha = SequencedHttp::new(vec![
             Ok(redirect(hk_redirect_loc)),
             Ok(HttpResponse {
