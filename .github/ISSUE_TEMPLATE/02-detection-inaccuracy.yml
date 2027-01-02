@@ -56,7 +56,7 @@ body:
     id: version
     attributes:
       label: "Version / 程序版本"
-      placeholder: "lowendaff-bench 0.1.10"
+      placeholder: "lowendaff-bench 0.1.11"
     validations:
       required: true
 
