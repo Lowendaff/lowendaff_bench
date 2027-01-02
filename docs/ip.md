@@ -62,7 +62,7 @@ sudo ./lowendaff-bench --only ip.quality --no-mail
    - `web only (XX, native)` / `app only (XX, native)`：如 ChatGPT 仅网页端可用（移动端 API 被拦截）或仅移动客户端 API 可用。
    - `originals only (XX, native)` / `originals only (XX, DNS)`：如 Netflix 仅可观看自制剧集（非自制剧测试片源受限）。
    - `no` / `no (CN)` / `no (coming soon)` / `no (proxy detected)`：平台明确不可用（含 Akamai EdgeScape 标准 `403 Access Denied` 地域封锁）、中国大陆限制、即将上线或被平台识别为代理/机房节点（如 Reddit 机房风控、OpenAI `Disallowed ISP`）。
-   - `no (CAPTCHA)` / `read-only (edit blocked)`：如 Google Search 触发 `/sorry/` 异常流量人机验证，或 Wikipedia 正常只读访问但当前匿名 IP 段被 MediaWiki 禁止编辑（全程仅通过只读 `GET api.php` `intestactions=edit` 查询权限，绝不发起任何写入请求）。
+   - `no (CAPTCHA)` / `read-only (edit blocked)`：如 Google Search 触发 `/sorry/` 异常流量人机验证（若出口 IP 被 Google 误判为中国大陆「送中」而 `302` 跳转 `www.google.com.hk`，探针会受控检查港版搜索落地页——未弹验证码时标为 `yes (CN)`，叠加 `/sorry/` 时标为 `no (CAPTCHA)`），或 Wikipedia 正常只读访问但当前匿名 IP 段被 MediaWiki 禁止编辑（全程仅通过只读 `GET api.php` `intestactions=edit` 查询权限，绝不发起任何写入请求）。
    - `blocked (WAF)`：平台返回 Cloudflare Turnstile、DataDome、Akamai Bot Manager（`sec-cpt-if`）或 Meta JS 验证等人机验证质询，探针不尝试绕过亦不伪造爬虫身份。
    - `rate limited`：触发 `HTTP 429` 频率限制。
    - `no IPv4 address` / `no IPv6 address`：平台域名本身未配置该协议族的地址。
